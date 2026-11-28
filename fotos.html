@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#13283a">
-<title>CNB | Fotografias do menu</title>
+<title>CNB | Fotografias</title>
 <link rel="icon" type="image/png" sizes="48x48" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap">
@@ -53,14 +53,34 @@
   .f-campo input{width:100%;margin-top:4px;min-height:46px}
   .f-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .f-acoes .btn{flex:1 1 140px}
+  .f-modo{margin:0 0 12px;flex-wrap:nowrap}
+  .f-modo button{min-width:0;white-space:nowrap}
+  .mo-add{width:100%;min-height:48px;margin:0 0 16px}
+  .mo-grupo{margin:0 0 20px}
+  .mo-gh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:0 0 8px}
+  .mo-gh b{display:block;font-size:16px}
+  .mo-gh .sub{font-size:13px;color:var(--muted)}
+  .mo-gh .btn{white-space:nowrap}
+  .mo-grelha{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+  .mo-th{padding:0;border:0;background:var(--surface2);border-radius:8px;overflow:hidden;aspect-ratio:1/1;display:flex}
+  .mo-th img,.mo-th .f-th{width:100%;height:100%;object-fit:cover;display:flex;border-radius:0}
+  .mo-sel{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin:4px 0 6px}
+  .mo-sel figure{position:relative;margin:0;aspect-ratio:1/1;border-radius:8px;overflow:hidden;background:var(--surface2)}
+  .mo-sel img{width:100%;height:100%;object-fit:cover;display:block}
+  .mo-sel button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:18px;line-height:30px;padding:0}
+  .mo-grande{border-radius:12px;overflow:hidden;background:var(--surface2);margin:6px 0 0}
+  .mo-grande img{width:100%;max-height:60vh;object-fit:contain;display:block}
+  .f-campo textarea{width:100%;margin-top:4px}
 </style>
 </head>
 <body>
-<header class="top wrap"><div class="brand"><img src="img/monograma-claro.webp" alt="" width="142" height="96"><span>Requinte CNB<small>Fotografias do menu</small></span></div></header>
+<header class="top wrap"><div class="brand"><img src="img/monograma-claro.webp" alt="" width="142" height="96"><span>Requinte CNB<small>Fotografias</small></span></div></header>
 <section class="view wrap">
   <div id="login"></div>
   <div id="app" class="f-wrap" hidden>
-    <div class="g-head"><div><span class="eyebrow">Fotografias dos artigos</span><br><span class="who" id="f-nome">--</span></div><div class="row"><a class="btn sm" href="entrar.html" id="f-outras" hidden>Outras páginas</a><button class="btn sm" id="f-refresh" type="button">Actualizar</button><button class="btn sm ghost" id="f-exit" type="button">Sair</button></div></div>
+    <div class="g-head"><div><span class="eyebrow" id="f-tit">Fotografias dos artigos</span><br><span class="who" id="f-nome">--</span></div><div class="row"><a class="btn sm" href="entrar.html" id="f-outras" hidden>Outras páginas</a><button class="btn sm" id="f-refresh" type="button">Actualizar</button><button class="btn sm ghost" id="f-exit" type="button">Sair</button></div></div>
+    <div class="seg f-modo" id="f-modo" role="tablist" aria-label="O que fotografar"><button type="button" role="tab" data-m="artigos" class="on" aria-selected="true">Artigos do menu</button><button type="button" role="tab" data-m="momentos" aria-selected="false">Eventos e momentos</button></div>
+    <div id="m-artigos">
     <details class="card ajuda" id="f-ajuda">
       <summary>Como pôr uma fotografia</summary>
       <ol>
@@ -76,6 +96,20 @@
       <div class="row"><input id="f-busca" type="search" placeholder="Procurar artigo" autocomplete="off" aria-label="Procurar artigo"><select id="f-secao" aria-label="Secção"><option value="">Todas as secções</option></select></div>
     </div>
     <div id="f-lista"></div>
+    </div>
+    <div id="m-momentos" hidden>
+      <details class="card ajuda" id="mo-ajuda">
+        <summary>Como pôr fotografias de eventos</summary>
+        <ol>
+          <li>Toque em <b>Adicionar fotografias</b>.</li>
+          <li>Escolha <b>Evento</b> ou <b>Outro momento</b>, escreva uma breve descrição (por exemplo, o nome do evento) e confirme a data.</li>
+          <li>Tire uma fotografia ou escolha várias da galeria e toque em <b>Publicar</b>. As fotografias aparecem na galeria do site requinte.co.mz.</li>
+        </ol>
+        <p class="muted">Escolha fotografias nítidas e com boa luz. Não publique fotografias de pessoas que não queiram aparecer.</p>
+      </details>
+      <button class="btn primary mo-add" id="mo-add" type="button">Adicionar fotografias</button>
+      <div id="mo-lista"></div>
+    </div>
   </div>
 </section>
 <div id="sheet-root"></div><div id="toast-root"></div>
@@ -93,11 +127,24 @@
     document.getElementById('f-nome').textContent = user.nome; document.getElementById('f-outras').hidden = user.perfil === 'fotos';
     const aj = document.getElementById('f-ajuda'); let fechada = false; try { fechada = localStorage.getItem('cnb-fotos-ajuda2') === 'fechada'; } catch (e) {}
     aj.open = !fechada; aj.addEventListener('toggle', () => { try { localStorage.setItem('cnb-fotos-ajuda2', aj.open ? 'aberta' : 'fechada'); } catch (e) {} });
-    load();
+    const am = document.getElementById('mo-ajuda'); let moFechada = false; try { moFechada = localStorage.getItem('cnb-fotos-ajuda-mo') === 'fechada'; } catch (e) {}
+    am.open = !moFechada; am.addEventListener('toggle', () => { try { localStorage.setItem('cnb-fotos-ajuda-mo', am.open ? 'aberta' : 'fechada'); } catch (e) {} });
+    load(); mudaModo(modo);
   }
+  // duas partes: artigos do menu e eventos e momentos (galeria do site)
+  let modo = 'artigos', mo = null;
+  try { if (localStorage.getItem('cnb-fotos-modo') === 'momentos') modo = 'momentos'; } catch (e) {}
+  function mudaModo(m) {
+    modo = m; try { localStorage.setItem('cnb-fotos-modo', m); } catch (e) {}
+    document.querySelectorAll('#f-modo [data-m]').forEach(b => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-selected', String(b.dataset.m === m)); });
+    document.getElementById('m-artigos').hidden = m !== 'artigos'; document.getElementById('m-momentos').hidden = m !== 'momentos';
+    document.getElementById('f-tit').textContent = m === 'artigos' ? 'Fotografias dos artigos' : 'Eventos e momentos';
+    if (m === 'momentos' && !mo) loadMo();
+  }
+  document.getElementById('f-modo').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) mudaModo(b.dataset.m); });
   const saved = sess.get(); if (saved) start(saved); else loginUI(PERFIS, start);
   document.getElementById('f-exit').addEventListener('click', async () => { try { await api('logout', token); } catch (e) {} sess.clear(); location.reload(); });
-  document.getElementById('f-refresh').addEventListener('click', load);
+  document.getElementById('f-refresh').addEventListener('click', () => { if (modo === 'momentos') loadMo(); else load(); });
   document.getElementById('f-seg').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; filtro = b.dataset.f; render(); });
   document.getElementById('f-busca').addEventListener('input', render);
   document.getElementById('f-secao').addEventListener('change', render);
@@ -222,6 +269,132 @@
     });
   }
   function aplicar(r) { const i = itens.find(x => x.id === r.id); if (i) { i.foto = r.foto; i.por = r.por; i.em = r.em; } render(); }
+
+  // ---------- eventos e momentos: fotografias para a galeria do site ----------
+  const MAX_LOTE = 30;
+  const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Maputo' });
+  const dataPt = d => { const p = String(d || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; };
+  const chaveMo = f => norm(f.descricao).trim() + '|' + String(f.data).slice(0, 10);
+  const nFotos = n => n + (n === 1 ? ' fotografia' : ' fotografias');
+  async function loadMo() {
+    try { mo = await api('momentosListar', token); off.off(); }
+    catch (e) {
+      if (/Sessão/.test(e.message)) { sess.clear(); location.reload(); return; }
+      if (/permissão|não permitida/i.test(e.message)) { document.getElementById('mo-lista').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+      off.on(); return;
+    }
+    renderMo();
+  }
+  function gruposMo() {
+    const gs = [], idx = {};
+    ((mo && mo.fotos) || []).forEach(f => { const k = chaveMo(f); if (!(k in idx)) { idx[k] = gs.length; gs.push({ descricao: f.descricao, data: String(f.data).slice(0, 10), tipo: f.tipo, fotos: [] }); } gs[idx[k]].fotos.push(f); });
+    return gs;
+  }
+  function renderMo() {
+    const el = document.getElementById('mo-lista'), gs = gruposMo();
+    if (!gs.length) { el.innerHTML = '<div class="empty">Ainda não há fotografias de eventos. Toque em <b>Adicionar fotografias</b> para pôr as primeiras.</div>'; return; }
+    el.innerHTML = gs.map((g, gi) => `<section class="mo-grupo"><div class="mo-gh"><div><b>${esc(g.descricao)}</b><span class="sub">${g.tipo === 'momento' ? 'Momento' : 'Evento'}, ${dataPt(g.data)}, ${nFotos(g.fotos.length)}</span></div><button class="btn sm" type="button" data-mais="${gi}">Adicionar mais</button></div>
+      <div class="mo-grelha">${g.fotos.map(f => `<button type="button" class="mo-th" data-fid="${esc(f.id)}" aria-label="Ver fotografia"><img loading="lazy" alt="" src="${esc(f.mini)}"></button>`).join('')}</div></section>`).join('');
+    el.querySelectorAll('[data-mais]').forEach(b => b.addEventListener('click', () => { const g = gs[+b.dataset.mais]; adicionarMo({ descricao: g.descricao, data: g.data, tipo: g.tipo }); }));
+    el.querySelectorAll('[data-fid]').forEach(b => b.addEventListener('click', () => verMo(b.dataset.fid)));
+    el.querySelectorAll('.mo-th img').forEach(img => img.addEventListener('error', () => { const s = document.createElement('span'); s.className = 'f-th erro'; s.textContent = 'não abre'; img.replaceWith(s); }, { once: true }));
+  }
+  document.getElementById('mo-add').addEventListener('click', () => adicionarMo({}));
+
+  function verMo(id) {
+    const f = ((mo && mo.fotos) || []).find(x => x.id === id); if (!f) return;
+    openSheet(`<span class="eyebrow">${f.tipo === 'momento' ? 'Momento' : 'Evento'}, ${dataPt(f.data)}</span><h3>${esc(f.descricao)}</h3>
+      <div class="mo-grande"><img alt="" src="${esc(f.url)}"></div>
+      <p class="muted" style="margin:8px 0 0">Posta por ${esc(f.por || 'equipa')}${f.em ? ', ' + quando(f.em) : ''}. Está na galeria do site.</p>
+      <div class="f-acoes">${f.podeRetirar ? '<button class="btn ghost" type="button" id="mo-ret">Retirar do site</button>' : ''}<button class="btn" type="button" id="mo-fechar">Fechar</button></div>`, () => {
+      document.getElementById('mo-fechar').addEventListener('click', closeSheet);
+      const r = document.getElementById('mo-ret');
+      if (r) r.addEventListener('click', async () => {
+        if (!r.dataset.conf) { r.dataset.conf = '1'; r.textContent = 'Toque de novo para retirar'; return; }
+        r.disabled = true;
+        try { await api('momentoRetirar', token, f.id); mo.fotos = mo.fotos.filter(x => x.id !== f.id); renderMo(); closeSheet(); toast('Fotografia retirada do site.'); }
+        catch (e) { r.disabled = false; toast(esc(e.message), 4000); }
+      });
+    });
+  }
+
+  // reduz e devolve também as medidas (a galeria do site usa-as para não saltar ao carregar)
+  async function prepararMo(ficheiro) {
+    const img = await carregarImagem(ficheiro); const w0 = img.naturalWidth, h0 = img.naturalHeight, f = Math.min(1, 1600 / Math.max(w0, h0));
+    return { grande: await reduzir(img, 1600, 0.82), mini: await reduzir(img, 600, 0.76), largura: Math.max(1, Math.round(w0 * f)), altura: Math.max(1, Math.round(h0 * f)) };
+  }
+  async function enviarMo(p) {
+    const st = U.sb.storage.from('menu-fotos'); const d = new Date();
+    const base = 'momentos/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const op = { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false };
+    const erro = e => new Error(/security|policy|row-level|Unauthorized|403/i.test((e && (e.message || e.error)) || '') ? 'Sem permissão para enviar fotografias. Entre de novo com o PIN.' : 'Não foi possível enviar a fotografia. Verifique a internet e tente de novo.');
+    let r = await st.upload(base + '-mini.jpg', p.mini, op); if (r.error) throw erro(r.error);
+    r = await st.upload(base + '.jpg', p.grande, op); if (r.error) throw erro(r.error);
+    return st.getPublicUrl(base + '.jpg').data.publicUrl;
+  }
+
+  function adicionarMo(pre) {
+    let tipo = pre.tipo === 'momento' ? 'momento' : 'evento', aEnviar = false, aPreparar = 0; const sel = [];
+    const sugest = [...new Set(((mo && mo.grupos) || []).map(g => g.descricao))];
+    openSheet(`<span class="eyebrow">Galeria do site</span><h3>Adicionar fotografias</h3>
+      <div class="seg" id="mo-tipo" style="margin:6px 0 12px"><button type="button" data-t="evento">Evento</button><button type="button" data-t="momento">Outro momento</button></div>
+      <label class="f-campo">Breve descrição<input id="mo-desc" maxlength="160" list="mo-sug" autocomplete="off" placeholder="Por exemplo: Pink Madness"></label>
+      <datalist id="mo-sug">${sugest.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+      <label class="f-campo" style="margin-top:10px">Data<input id="mo-data" type="date" max="${hoje()}"></label>
+      <div class="f-fonte" style="margin-top:14px"><label class="btn primary f-file">Tirar fotografia<input type="file" accept="image/*" capture="environment" id="mo-cam"></label><label class="btn f-file">Escolher da galeria<input type="file" accept="image/*" multiple id="mo-gal"></label></div>
+      <div class="mo-sel" id="mo-sel"></div>
+      <p class="f-estado" id="mo-est" role="status"></p>
+      <div class="f-acoes"><button class="btn primary" type="button" id="mo-pub" disabled>Publicar</button><button class="btn ghost" type="button" id="mo-canc">Fechar</button></div>`, () => {
+      const desc = document.getElementById('mo-desc'), dat = document.getElementById('mo-data'), est = document.getElementById('mo-est'), pub = document.getElementById('mo-pub'), box = document.getElementById('mo-sel');
+      desc.value = pre.descricao || ''; dat.value = pre.data || hoje();
+      const estado = (txt, cls) => { est.textContent = txt; est.className = 'f-estado' + (cls ? ' ' + cls : ''); };
+      const pintaTipo = () => document.querySelectorAll('#mo-tipo [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tipo));
+      pintaTipo(); document.getElementById('mo-tipo').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b && !aEnviar) { tipo = b.dataset.t; pintaTipo(); } });
+      function pinta() {
+        box.innerHTML = sel.map((p, i) => `<figure><img alt="" src="${p.ver}"><button type="button" data-rm="${i}" aria-label="Tirar esta fotografia"${aEnviar ? ' disabled' : ''}>×</button></figure>`).join('');
+        box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { const p = sel.splice(+b.dataset.rm, 1)[0]; if (p) URL.revokeObjectURL(p.ver); pinta(); }));
+        pub.disabled = !sel.length || aEnviar || aPreparar > 0; pub.textContent = sel.length ? 'Publicar ' + nFotos(sel.length) : 'Publicar';
+        if (!aEnviar && !aPreparar) estado(sel.length ? nFotos(sel.length) + ' pronta' + (sel.length === 1 ? '' : 's') + ' a publicar.' : 'Tire uma fotografia ou escolha várias da galeria.');
+      }
+      async function juntar(inpF) {
+        const fs = [...(inpF.files || [])]; inpF.value = ''; if (!fs.length) return;
+        const lugar = MAX_LOTE - sel.length - aPreparar; if (lugar <= 0) { estado('Pode publicar até ' + MAX_LOTE + ' fotografias de cada vez.', 'warn'); return; }
+        const usar = fs.slice(0, lugar); aPreparar += usar.length; pinta(); let falhas = 0;
+        for (const f of usar) {
+          estado('A preparar ' + nFotos(aPreparar) + '...');
+          try { const p = await prepararMo(f); p.ver = URL.createObjectURL(p.mini); sel.push(p); } catch (e) { falhas++; }
+          aPreparar--; pinta();
+        }
+        if (falhas) estado(falhas === 1 ? 'Uma fotografia não abriu e ficou de fora.' : falhas + ' fotografias não abriram e ficaram de fora.', 'warn');
+        else if (fs.length > usar.length) estado('Só entraram ' + usar.length + '. Pode publicar até ' + MAX_LOTE + ' fotografias de cada vez.', 'warn');
+      }
+      document.getElementById('mo-cam').addEventListener('change', e => juntar(e.target));
+      document.getElementById('mo-gal').addEventListener('change', e => juntar(e.target));
+      document.getElementById('mo-canc').addEventListener('click', () => { if (aEnviar) return; sel.forEach(p => URL.revokeObjectURL(p.ver)); closeSheet(); });
+      pub.addEventListener('click', async () => {
+        const d = desc.value.trim().replace(/\s+/g, ' ');
+        if (d.length < 3) { estado('Escreva uma breve descrição, por exemplo o nome do evento.', 'crit'); desc.focus(); return; }
+        if (!dat.value || dat.value > hoje()) { estado('Escolha a data (hoje ou um dia passado).', 'crit'); dat.focus(); return; }
+        if (!sel.length || aEnviar) return;
+        aEnviar = true; pinta(); const total = sel.length; let feitas = 0;
+        try {
+          while (sel.length) {
+            estado('A publicar ' + (feitas + 1) + ' de ' + total + '...');
+            const p = sel[0]; const url = await enviarMo(p);
+            const r = await api('momentoGuardar', token, { url, descricao: d, tipo, data: dat.value, largura: p.largura, altura: p.altura });
+            if (!mo) mo = { fotos: [], grupos: [] }; mo.fotos.unshift(r); sel.shift(); URL.revokeObjectURL(p.ver); feitas++; pinta();
+          }
+        } catch (e) {
+          aEnviar = false; pinta(); renderMo();
+          estado((feitas ? nFotos(feitas) + ' publicada' + (feitas === 1 ? '' : 's') + '. ' : '') + e.message + ' As que faltam continuam aqui.', 'crit'); return;
+        }
+        aEnviar = false;
+        if (!mo.grupos.some(g => norm(g.descricao).trim() === norm(d))) mo.grupos.unshift({ descricao: d, data: dat.value, tipo, n: feitas });
+        renderMo(); closeSheet(); toast(feitas === 1 ? 'Fotografia publicada. Já aparece no site.' : nFotos(feitas) + ' publicadas. Já aparecem no site.', 3500);
+      });
+      pinta();
+    });
+  }
 })();
 </script>
 </body>
