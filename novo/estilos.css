@@ -125,6 +125,9 @@ a.ev-btn{display:flex;align-items:center;justify-content:center;text-decoration:
 .item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left}
 .item .n{font-weight:600}
 .item .n .star{color:var(--accent);font-size:12px;font-weight:700;margin-left:6px}
+.pt-nome{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:1px}
+h3+.pt-nome{margin:-6px 0 8px;font-size:13px}
+html:lang(zh-Hans){--body:"Source Sans 3","PingFang SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
 .item .p{white-space:nowrap;font-weight:600}
 .item .inc{font-size:12px;color:var(--sea);font-weight:700}
 .cartbar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bar);color:var(--bar-ink);display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px calc(12px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -232,7 +235,7 @@ a.ev-btn{display:flex;align-items:center;justify-content:center;text-decoration:
 .scan-bg button{background:#fff;color:#000;border:0;border-radius:999px;padding:10px 18px;font-weight:700}
 .wifi{font-size:12px;color:var(--muted)}
 .lang{display:flex;gap:4px}
-.lang button{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700}
+.lang button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700}
 .lang button.on{background:var(--bar);color:var(--bar-ink)}
 .tbl-codes{width:100%;border-collapse:collapse}
 .tbl-codes td,.tbl-codes th{border-bottom:1px solid var(--line);padding:6px;text-align:left;font-size:13px}

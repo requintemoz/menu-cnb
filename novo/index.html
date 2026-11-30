@@ -8,10 +8,10 @@
 <link rel="icon" type="image/png" sizes="48x48" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="estilos.css?v=20261112k">
-<script src="config.js?v=20261112k"></script>
-<script src="comum.js?v=20261112k"></script>
-<script src="traducoes.js?v=20261112k"></script>
+<link rel="stylesheet" href="estilos.css?v=20261129z">
+<script src="config.js?v=20261129z"></script>
+<script src="comum.js?v=20261129z"></script>
+<script src="traducoes.js?v=20261129z"></script>
 </head>
 <body class="cliente">
 <svg hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -37,9 +37,9 @@
 <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m7.8 12.3 2.8 2.8 5.6-5.8"/></symbol>
 <symbol id="i-pessoa" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c.8-4 3.8-6.2 7.5-6.2s6.7 2.2 7.5 6.2"/></symbol>
 </svg>
-<header class="top wrap"><div class="brand" id="brand"><img src="img/monograma-claro.webp" alt="" width="142" height="96"><span>Requinte CNB<small>Menu</small></span></div><div class="lang" style="margin-left:auto"><button type="button" data-l="pt" class="on">PT</button><button type="button" data-l="en">EN</button></div></header>
+<header class="top wrap"><div class="brand" id="brand"><img src="img/monograma-claro.webp" alt="" width="142" height="96"><span>Requinte CNB<small>Menu</small></span></div><div class="lang" style="margin-left:auto"><button type="button" data-l="pt" class="on">PT</button><button type="button" data-l="en">EN</button><button type="button" data-l="zh" lang="zh-Hans">中文</button></div></header>
 <section class="view wrap">
-  <div id="sem-mesa" class="empty welcome" hidden><picture><source srcset="img/requinte-claro.webp" media="(prefers-color-scheme: dark)"><img class="logo-req" src="img/requinte.webp" alt="Requinte Wine Restaurante" width="480" height="279"></picture><img class="logo-cnb" src="img/cnb.webp" alt="Clube Náutico da Beira" width="240" height="240"><p id="sem-mesa-msg">Leia o QR da sua mesa para abrir o menu.<br><span class="muted" style="font-size:13px">Scan the QR code on your table to open the menu.</span></p></div>
+  <div id="sem-mesa" class="empty welcome" hidden><picture><source srcset="img/requinte-claro.webp" media="(prefers-color-scheme: dark)"><img class="logo-req" src="img/requinte.webp" alt="Requinte Wine Restaurante" width="480" height="279"></picture><img class="logo-cnb" src="img/cnb.webp" alt="Clube Náutico da Beira" width="240" height="240"><p id="sem-mesa-msg">Leia o QR da sua mesa para abrir o menu.<br><span class="muted" style="font-size:13px">Scan the QR code on your table to open the menu.</span><br><span class="muted" style="font-size:13px" lang="zh-Hans">请扫描餐桌上的二维码打开菜单。</span></p></div>
   <div id="app" hidden>
     <div class="c-head"><div><h1 class="logo-h1"><picture><source srcset="img/requinte-claro.webp" media="(prefers-color-scheme: dark)"><img class="logo-req" src="img/requinte.webp" alt="Requinte Wine Restaurante" width="480" height="279" fetchpriority="high"></picture><span id="c-nome" class="sr-only">Requinte Wine Restaurante</span></h1><div class="mesa"><span id="c-clube"></span>, <span id="c-mesa-lbl">Mesa</span></div><div class="wifi" id="c-wifi"></div></div><div class="c-side"><img class="logo-cnb" src="img/cnb.webp" alt="Clube Náutico da Beira" width="240" height="240"><button class="btn sm ghost" id="c-myorders" type="button"><span data-t="meus">Os meus pedidos</span> <span class="badge" id="c-ord-badge" hidden>0</span></button></div></div>
     <p class="muted" id="c-boas" style="margin:0 0 10px"></p>
@@ -73,8 +73,19 @@
       obrigado: 'Thank you for choosing us!', contaCaminho: 'Your bill is on its way.', esta: 'This visit has been added to your card.', convite: 'No Requinte Card yet? Sign up in 20 seconds and this visit counts.',
       comoAt: 'How was the service?', comoAtDe: 'How was the service from {g}?', estrelasL: 'Rating from 1 to 5 stars', comida: 'Did you enjoy the food and drinks?', comidaOp: ['Yes, very much', 'It was OK', 'No'], espera: 'The waiting time was...', esperaOp: ['Quick', 'Acceptable', 'Too long'], coment: 'Any comments? (optional)', enviarAv: 'Send rating', avObrigado: 'Thank you for your feedback!',
       supQ: 'Something not right?', supTxt: 'Call the duty supervisor, who will come and talk to you at your table.', supBtn: 'Call the supervisor', supMotivo: 'Would you like to tell us why? (optional)', supEnviar: 'Call now', supChamado: 'The duty supervisor is coming to see you.', supTit: 'Supervisor called', supVem: 'On the way', supResolvido: 'Attended',
-      google: 'Review us on Google', googleSub: 'Your opinion helps us a lot. Remember to add photos of your visit.', insta: 'Follow us on Instagram', avaliar: 'Rate', verMais: 'Open', avaliarConvite: 'Tell us how your visit went.' } };
-  let L = 'pt'; const t = k => T[L][k];
+      google: 'Review us on Google', googleSub: 'Your opinion helps us a lot. Remember to add photos of your visit.', insta: 'Follow us on Instagram', avaliar: 'Rate', verMais: 'Open', avaliarConvite: 'Tell us how your visit went.' },
+    zh: { telOutro: '本桌的点餐正在另一部手机上进行。您可以随意浏览菜单；如需点餐，请使用那部手机或呼叫服务员。', telChamar: '呼叫服务员', telNaoEnviado: '订单未发送', telMeu: '订单已发送。从现在起，本桌只能通过这部手机点餐。', fechar: '关闭', meus: '我的订单', chamar: '呼叫服务员', carrinho: '本桌订单', ver: '查看订单', add: '加入', combina: '推荐搭配', escolha1: '请选一项', escolhaObr: '请选择：{g}', tam: '规格', extras: '加料', confirmar: '确认下单', total: '合计', bebida: '要不要来点饮品搭配？', sobremesa: '来份甜点或咖啡作结尾？', depois: '确认后如需修改，请呼叫服务员。用餐结束后结账。', motivo: '请告诉我们原因，方便服务员做好准备。', conta: '结账', pessoas: '分几人付？（选填）', enviado: '订单已发送，服务员已收到。', chamado: '服务员马上就来。', contaPedida: '已请求结账，马上为您送来账单。', jaChamou: '您在 {m} 分钟前已呼叫，服务员正在过来。', estados: ['已发送', '已接单', '制作中', '已上桌'], chamada: '已呼叫服务员', contaTit: '已请求结账', avez: '通知中', vem: '正在过来', indisp: '已售罄', remover: '删除', sug: '★ 本店推荐', procurar: '搜索菜单……', outraVez: '再点一次', outraVezOk: '已重新加入订单，准备好后请确认。', outraVezNada: '这些菜品已无法供应。', atComer: '餐食', atBeber: '饮品', atVinhos: '葡萄酒', atDoce: '甜点', oferta: '优惠', soMembros: 'Requinte 会员卡专享', validoAte: '有效期至 {d}', ofertaUsar: '结账时请向服务员说明此优惠。', ofertaReg: '注册即可享受', brindePronto: '您有一份礼品待领取！', anivL: '生日（选填，生日当月有惊喜）', promoTag: 'Requinte 会员卡：{q} 份送 1 份', promoRegra: '集满 {q} 个印章即可获得{b}', promoFalta: '再集 {f} 个印章即可获得{b}', promoFalta1: '再集 1 个印章即可获得{b}', promoSelos: '{n}：已集 {c}/{q} 个印章', promoComo: '如何获得礼品', dia: '日', mes: '月', meses: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+      cartao: 'Requinte 会员卡', fidConvite: '注册并集印章，即可换取礼品。', fidVer: '查看我的会员卡', ola: '您好，{n}', acumulado: '累计', visitasL: '到店次数', faltam: '还差 {v} 即可获得：{b}', temBrinde: '您有一份礼品待领取', mostre: '请向收银员出示此页面领取。', comoGanha: '如何获得礼品', comoConta: '通过本应用下单并由服务员登记的订单均可计入。', sair: '不是您本人？从这部手机移除', saiu: '会员卡已从这部手机移除。',
+      regIntro: '注册并集印章：在这里点的每一份促销菜品都会计入您的会员卡。', nomeL: '姓名', celL: '手机号码', emailL: '电子邮箱（选填）', aceitaL: '我同意通过 WhatsApp 接收 Requinte 的优惠和新闻。', priv: '您的资料仅由 Requinte 保存，只用于您的会员卡。您可以随时要求删除。', registar: '注册', bemVindo: '欢迎加入 Requinte 会员卡，{n}！', aCarregar: '加载中……', indispFid: 'Requinte 会员卡稍后即可使用。',
+      obrigado: '感谢您的光临！', contaCaminho: '账单马上为您送来。', esta: '本次到店已计入您的会员卡。', convite: '还没有 Requinte 会员卡？20 秒即可注册，本次到店即可计入。',
+      comoAt: '服务满意吗？', comoAtDe: '{g} 的服务满意吗？', estrelasL: '评分 1 到 5 星', comida: '餐食和饮品合您的口味吗？', comidaOp: ['非常满意', '还可以', '不满意'], espera: '等待时间……', esperaOp: ['很快', '可以接受', '太久'], coment: '还有其他意见吗？（选填）', enviarAv: '提交评价', avObrigado: '感谢您的评价！',
+      supQ: '有不满意的地方吗？', supTxt: '呼叫当班主管，主管会到您的餐桌与您沟通。', supBtn: '呼叫主管', supMotivo: '愿意先告诉我们原因吗？（选填）', supEnviar: '立即呼叫', supChamado: '当班主管马上过来。', supTit: '已呼叫主管', supVem: '正在过来', supResolvido: '已处理',
+      google: '在 Google 上评价我们', googleSub: '您的意见对我们非常重要，别忘了附上您到店的照片。', insta: '在 Instagram 关注我们', avaliar: '评价', verMais: '打开', avaliarConvite: '告诉我们这次用餐的感受。' } };
+  // língua: a última escolhida neste telemóvel; um telemóvel em chinês abre em chinês; senão português
+  let L = (() => { try { const g = localStorage.getItem('cnb-lingua'); if (g && T[g]) return g; } catch (e) {} return /^zh/i.test(navigator.language || '') ? 'zh' : 'pt'; })();
+  const t = k => T[L][k];
+  const tl = (pt, en, zh) => L === 'zh' ? (zh === undefined ? en : zh) : L === 'en' ? en : pt; // texto curto nas três línguas
+  const loc = () => L === 'zh' ? 'zh-CN' : L === 'en' ? 'en-GB' : 'pt-PT';
   const code = new URLSearchParams(location.search).get('m');
   if (!code) { document.getElementById('sem-mesa').hidden = false; return; }
   let M, mesa, visita, carrinho = [], sugs = [], estado = { pedidos: [], chamadas: [] };
@@ -96,17 +107,22 @@
   visita.t = Date.now(); try { localStorage.setItem('cnb-visita-' + code, JSON.stringify(visita)); } catch (e) {}
   if (!M) { const r = await pMenu; if (r instanceof Error) { document.getElementById('sem-mesa').hidden = false; document.getElementById('sem-mesa-msg').textContent = r.message; return; } M = r; try { localStorage.setItem('cnb-menu', JSON.stringify({ t: Date.now(), m: M })); } catch (e) {} }
   else api('menuPublico').then(m => { const novo = JSON.stringify(m) !== JSON.stringify(M); M = m; try { localStorage.setItem('cnb-menu', JSON.stringify({ t: Date.now(), m: M })); } catch (e) {} if (novo) { indexar(); render(); } }).catch(() => {});
-  const byId = {}; function indexar() { M.menu.forEach(c => c.itens.forEach(i => { i.catNome = c.nome; i.cat_en = c.nome_en || ''; byId[i.id] = i; })); } indexar(); // artigos que saem do menu ficam no índice para o carrinho não falhar
+  const byId = {}; function indexar() { M.menu.forEach(c => c.itens.forEach(i => { i.catNome = c.nome; i.cat_en = c.nome_en || ''; i.cat_zh = c.nome_zh || ''; byId[i.id] = i; })); } indexar(); // artigos que saem do menu ficam no índice para o carrinho não falhar
   const noMenu = id => M.menu.some(c => c.itens.some(i => i.id === id));
   // conteúdo em inglês: primeiro o que vem da folha (campos _en), depois traducoes.js, senão fica em português
   const limpaT = U.limpa || (s => s); // comum.js antigo em cache não tem limpa
   const normT = s => String(s || '').replace(/[\u2013\u2014]/g, '-').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const TRN = {}; Object.entries(window.TRAD_EN || {}).forEach(([k, v]) => { TRN[normT(k)] = v; });
-  const tx = s => { if (!s) return s; if (L !== 'en') return limpaT(s); const v = TRN[normT(s)]; if (v) return v; let o = String(s); (window.TRAD_EN_REGRAS || []).forEach(([re, r]) => { o = o.replace(re, r); }); return o; };
-  const exT = (o, k) => !o ? '' : L === 'en' ? limpaT(o[k + '_en'] || tx(o[k])) : limpaT(o[k]);
+  const TRZ = {}; Object.entries(window.TRAD_ZH || {}).forEach(([k, v]) => { TRZ[normT(k)] = v; });
+  const txEn = s => { const v = TRN[normT(s)]; if (v) return v; let o = String(s); (window.TRAD_EN_REGRAS || []).forEach(([re, r]) => { o = o.replace(re, r); }); return o; };
+  // chinês: campos _zh, depois traducoes.js (TRAD_ZH); o que faltar aparece em inglês
+  const tx = s => { if (!s) return s; if (L === 'pt') return limpaT(s); if (L === 'zh' && TRZ[normT(s)]) return TRZ[normT(s)]; return txEn(s); };
+  const exT = (o, k) => !o ? '' : L === 'pt' ? limpaT(o[k]) : limpaT((L === 'zh' && (o[k + '_zh'] || TRZ[normT(o[k])])) || o[k + '_en'] || (o[k] ? txEn(o[k]) : ''));
+  const desc = i => limpaT(L === 'zh' ? (i.descricao_zh || i.descricao_en || i.descricao) : L === 'en' ? (i.descricao_en || i.descricao) : i.descricao);
+  const ptNome = i => L === 'zh' && i.nome ? `<small class="pt-nome" lang="pt">${esc(limpaT(i.nome))}</small>` : ''; // em chinês mostra também o nome em português, para falar com o garçom
   const nome = i => exT(i, 'nome');
   const secN = c => exT(c, 'nome');
-  const catN = i => L === 'en' ? (i.cat_en || tx(i.catNome)) : i.catNome;
+  const catN = i => L === 'pt' ? i.catNome : (L === 'zh' && i.cat_zh) || i.cat_en || tx(i.catNome);
   const modsTx = ms => (ms || []).map(m => { const k = String(m).indexOf(': '); return k > 0 ? tx(m.slice(0, k)) + ': ' + tx(m.slice(k + 2)) : tx(m); });
   const boas = () => exT(M.textos || {}, 'boas_vindas') || '';
   // fotografias: links do Google Drive passam a imagem directa; as guardadas no Supabase têm miniatura (-mini.jpg) para as listas
@@ -124,11 +140,11 @@
   const svgIc = n => `<svg class="ic" aria-hidden="true"><use href="#i-${icone(n)}"/></svg>`;
   let jaAnimado = false, spy = null;
   document.getElementById('app').hidden = false; document.getElementById('c-nome').textContent = M.nome || CNB.NOME; document.getElementById('c-clube').textContent = M.clube || CNB.CLUBE;
-  document.getElementById('c-mesa-lbl').textContent = (L === 'en' ? 'Table ' : 'Mesa ') + mesa.nome; document.getElementById('c-boas').textContent = boas();
-  if (M.wifi && M.wifi.nome) document.getElementById('c-wifi').textContent = 'Wi-Fi: ' + M.wifi.nome + (M.wifi.senha ? (L === 'en' ? ', password ' : ', senha ') + M.wifi.senha : '');
+  document.getElementById('c-mesa-lbl').textContent = tl('Mesa ', 'Table ', '桌号 ') + mesa.nome; document.getElementById('c-boas').textContent = boas();
+  if (M.wifi && M.wifi.nome) document.getElementById('c-wifi').textContent = 'Wi-Fi: ' + M.wifi.nome + (M.wifi.senha ? tl(', senha ', ', password ', '，密码 ') + M.wifi.senha : '');
   document.getElementById('c-callbar').hidden = false;
-  function applyLang() { if (typeof telAviso === 'function' && estado) telAviso(); document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t)); document.getElementById('c-search').placeholder = t('procurar'); document.getElementById('c-mesa-lbl').textContent = (L === 'en' ? 'Table ' : 'Mesa ') + mesa.nome; document.getElementById('c-boas').textContent = boas(); render(); }
-  document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { L = b.dataset.l; document.querySelectorAll('.lang button').forEach(x => x.classList.toggle('on', x === b)); applyLang(); }));
+  function applyLang() { document.documentElement.lang = L === 'zh' ? 'zh-Hans' : L; document.querySelectorAll('.lang button').forEach(x => x.classList.toggle('on', x.dataset.l === L)); if (typeof telAviso === 'function' && estado) telAviso(); document.querySelectorAll('[data-t]').forEach(e => e.textContent = t(e.dataset.t)); document.getElementById('c-search').placeholder = t('procurar'); document.getElementById('c-mesa-lbl').textContent = tl('Mesa ', 'Table ', '桌号 ') + mesa.nome; document.getElementById('c-boas').textContent = boas(); render(); }
+  document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { L = b.dataset.l; try { localStorage.setItem('cnb-lingua', L); } catch (e) {} applyLang(); }));
   function horarioOk(h) { if (!h) return true; const [a, b] = h.split('-'); const n = new Date().toTimeString().slice(0, 5); return n >= a && n <= b; }
   function render() { renderEv(); renderHl();
     const cats = document.getElementById('c-cats'); cats.innerHTML = M.menu.map(c => `<button type="button" data-cat="${esc(c.nome)}">${esc(secN(c))}</button>`).join('');
@@ -137,34 +153,34 @@
   }
   // ---------- dados do Vivino na ficha do vinho ----------
   function vivinoHtml(v) {
-    if (!v || !v.nota) return ''; const en = L === 'en'; const g = k => en && v[k + '_en'] ? v[k + '_en'] : v[k];
-    const lista = x => Array.isArray(x) ? x.join(en ? '; ' : '; ') : (x || '');
-    const linhas = [[en ? 'Winery' : 'Produtor', v.produtor], [en ? 'Region' : 'Região', g('regiao')], [en ? 'Grapes' : 'Castas', v.castas], [en ? 'Style' : 'Estilo', g('estilo')], [en ? 'Alcohol' : 'Álcool', v.alcool],
-      [en ? 'Tasting notes' : 'Notas de prova', lista(g('notas'))], [en ? 'Pairs with' : 'Harmoniza com', lista(g('harmoniza')).replace(/; /g, ', ')]].filter(x => x[1]);
-    const d = v.data ? new Date(v.data + 'T12:00:00').toLocaleDateString(en ? 'en-GB' : 'pt-PT') : '';
-    return `<div class="viv"><div class="viv-top"><b class="viv-nota num">${Number(v.nota).toFixed(1)}</b><span class="viv-st" role="img" aria-label="${Number(v.nota).toFixed(1)} / 5" style="--p:${Math.round(v.nota / 5 * 100)}%">★★★★★</span><span class="muted num">${Number(v.n).toLocaleString(en ? 'en-GB' : 'pt-PT')} ${en ? 'ratings on Vivino' : 'avaliações no Vivino'}</span></div>
+    if (!v || !v.nota) return ''; const g = k => (L === 'zh' && v[k + '_zh']) || (L !== 'pt' && v[k + '_en']) || v[k];
+    const lista = x => Array.isArray(x) ? x.join(L === 'zh' ? '；' : '; ') : (x || '');
+    const linhas = [[tl('Produtor', 'Winery', '酒庄'), v.produtor], [tl('Região', 'Region', '产区'), g('regiao')], [tl('Castas', 'Grapes', '葡萄品种'), v.castas], [tl('Estilo', 'Style', '风格'), g('estilo')], [tl('Álcool', 'Alcohol', '酒精度'), v.alcool],
+      [tl('Notas de prova', 'Tasting notes', '风味'), lista(g('notas'))], [tl('Harmoniza com', 'Pairs with', '搭配'), lista(g('harmoniza')).replace(/; |；/g, L === 'zh' ? '、' : ', ')]].filter(x => x[1]);
+    const d = v.data ? new Date(v.data + 'T12:00:00').toLocaleDateString(loc()) : '';
+    return `<div class="viv"><div class="viv-top"><b class="viv-nota num">${Number(v.nota).toFixed(1)}</b><span class="viv-st" role="img" aria-label="${Number(v.nota).toFixed(1)} / 5" style="--p:${Math.round(v.nota / 5 * 100)}%">★★★★★</span><span class="muted num">${Number(v.n).toLocaleString(loc())} ${tl('avaliações no Vivino', 'ratings on Vivino', '条 Vivino 评分')}</span></div>
       <dl>${linhas.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join('')}</dl>
-      <a class="viv-fonte" href="${esc(v.url)}" target="_blank" rel="noopener">${en ? 'Source: Vivino' : 'Fonte: Vivino'}${d ? ', ' + d : ''}</a></div>`;
+      <a class="viv-fonte" href="${esc(v.url)}" target="_blank" rel="noopener">${tl('Fonte: Vivino', 'Source: Vivino', '来源：Vivino')}${d ? tl(', ', ', ', '，') + d : ''}</a></div>`;
   }
   // ---------- eventos: cartão com fotografias e promoção ligada a artigos ----------
-  const evData = e => { const d = new Date(e.quando); const en = L === 'en'; const dia = d.toLocaleDateString(en ? 'en-GB' : 'pt-PT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Maputo' }); const h = d.toLocaleTimeString(en ? 'en-GB' : 'pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Maputo' }); return dia.charAt(0).toUpperCase() + dia.slice(1) + (en ? ', ' : ', às ') + h + (e.local ? (en ? ', at ' : ', ') + e.local : ''); };
-  const evCurto = e => { if (!e.bilhetes) return exT(e, 'quando'); const d = new Date(e.quando), lc = L === 'en' ? 'en-GB' : 'pt-PT'; return d.toLocaleDateString(lc, { day: 'numeric', month: 'short', timeZone: 'Africa/Maputo' }) + ', ' + d.toLocaleTimeString(lc, { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Maputo' }); };
+  const evData = e => { const d = new Date(e.quando); const dia = d.toLocaleDateString(loc(), L === 'zh' ? { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'Africa/Maputo' } : { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Maputo' }); const h = d.toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Maputo' }); return dia.charAt(0).toUpperCase() + dia.slice(1) + tl(', às ', ', ', ' ') + h + (e.local ? tl(', ', ', at ', '，地点：') + e.local : ''); };
+  const evCurto = e => { if (!e.bilhetes) return exT(e, 'quando'); const d = new Date(e.quando), lc = loc(); return d.toLocaleDateString(lc, { day: 'numeric', month: 'short', timeZone: 'Africa/Maputo' }) + ', ' + d.toLocaleTimeString(lc, { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Maputo' }); };
   // cartões pequenos: imagem, título e texto curto; o resto abre ao tocar
   function renderEv() {
     const el = document.getElementById('c-ev'); const evs = M.eventos || [];
-    el.innerHTML = evs.length ? `<span class="eyebrow">${L === 'en' ? 'Events' : 'Eventos'}</span><div class="evs${evs.length === 1 ? ' evs-1' : ''}">${evs.map((e, i) => { const g = (e.imagens || [])[0], pr = e.promo;
+    el.innerHTML = evs.length ? `<span class="eyebrow">${tl('Eventos', 'Events', '活动')}</span><div class="evs${evs.length === 1 ? ' evs-1' : ''}">${evs.map((e, i) => { const g = (e.imagens || [])[0], pr = e.promo;
       return `<button type="button" class="evc" data-ev="${i}">${g ? `<img src="${esc(g.url)}" alt="" ${i > 1 ? 'loading="lazy"' : ''} width="400" height="500">` : `<span class="evc-sem" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.3 5.6 6 .5-4.6 3.9 1.5 5.9L12 15.8 6.8 18.9l1.5-5.900L3.700 9.100l6-.5z"/></svg></span>`}
         <b class="evc-t">${esc(exT(e, 'titulo'))}</b><span class="evc-q">${esc(evCurto(e))}</span>${pr ? `<span class="evc-p">${esc(exT(pr, 'titulo'))}</span>` : (exT(e, 'texto') ? `<span class="evc-x">${esc(exT(e, 'texto'))}</span>` : '')}</button>`; }).join('')}</div>` : '';
     el.querySelectorAll('.evc').forEach(c => c.addEventListener('click', () => evSheet(evs[Number(c.dataset.ev)])));
   }
   function evSheet(e) {
-    const pr = e.promo, imgs = e.imagens || [], en = L === 'en'; const txt = (!en && e.detalhe) || exT(e, 'texto') || e.detalhe || '';
+    const pr = e.promo, imgs = e.imagens || []; const txt = (L === 'pt' && e.detalhe) || exT(e, 'texto') || e.detalhe || '';
     openSheet(`${imgs.length ? `<div class="ev-fotos" tabindex="0">${imgs.map((g, k) => `<button type="button" class="ev-foto" data-k="${k}"${g.promo && pr ? ' data-promo="1"' : ''} aria-label="${esc(g.promo && pr ? exT(pr, 'titulo') : (g.alt || exT(e, 'titulo')))}"><img src="${esc(g.url)}" alt="${esc(g.alt || '')}" ${k ? 'loading="lazy"' : ''} width="1080" height="1350">${g.promo && pr ? `<span class="ev-tag">${esc(exT(pr, 'titulo'))}</span>` : ''}</button>`).join('')}</div>` : ''}
       ${imgs.length > 1 ? `<div class="ev-pontos" aria-hidden="true">${imgs.map((g, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}
-      <div class="ev-txt"><span class="eyebrow">${en ? 'Event' : 'Evento'}</span><h3>${esc(exT(e, 'titulo'))}</h3><p class="ev-quando">${esc(e.bilhetes ? evData(e) : exT(e, 'quando'))}</p>${txt ? `<p class="ev-det">${esc(txt)}</p>` : ''}</div>
+      <div class="ev-txt"><span class="eyebrow">${tl('Evento', 'Event', '活动')}</span><h3>${esc(exT(e, 'titulo'))}</h3><p class="ev-quando">${esc(e.bilhetes ? evData(e) : exT(e, 'quando'))}</p>${txt ? `<p class="ev-det">${esc(txt)}</p>` : ''}</div>
       <div class="actions ev-acoes">${pr ? `<button type="button" class="btn primary" data-promo="1">${esc(exT(pr, 'titulo'))}</button>` : ''}
-        ${e.compra ? `<a class="btn ${pr ? '' : 'primary'}" href="${esc(e.compra)}" target="_blank" rel="noopener">${en ? 'Buy tickets' : 'Comprar bilhetes'}</a>` : ''}
-        ${e.link ? `<a class="btn" href="${esc(e.link)}" target="_blank" rel="noopener">${esc(exT(e, 'link_texto') || (en ? 'See more' : 'Ver mais'))}</a>` : ''}
+        ${e.compra ? `<a class="btn ${pr ? '' : 'primary'}" href="${esc(e.compra)}" target="_blank" rel="noopener">${tl('Comprar bilhetes', 'Buy tickets', '购票')}</a>` : ''}
+        ${e.link ? `<a class="btn" href="${esc(e.link)}" target="_blank" rel="noopener">${esc(exT(e, 'link_texto') || tl('Ver mais', 'See more', '查看更多'))}</a>` : ''}
         <button class="btn ghost" type="button" id="ev-x">${t('fechar')}</button></div>`, r => {
       r.querySelector('#ev-x').addEventListener('click', closeSheet);
       const fotos = r.querySelector('.ev-fotos'), pts = r.querySelectorAll('.ev-pontos i');
@@ -174,10 +190,10 @@
   }
   function promoSheet(e) {
     const pr = e.promo; if (!pr) return; const it = (pr.itens || []).map(id => byId[id]).filter(Boolean)[0]; const g = (e.imagens || []).find(x => x.promo);
-    const ate = pr.ate ? new Date(pr.ate + 'T12:00:00').toLocaleDateString(L === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long' }) : '';
+    const ate = pr.ate ? new Date(pr.ate + 'T12:00:00').toLocaleDateString(loc(), { day: 'numeric', month: 'long' }) : '';
     openSheet(`${g ? `<img class="ev-mini" src="${esc(g.url)}" alt="">` : ''}<span class="eyebrow">${esc(exT(e, 'titulo'))}</span><h3>${esc(exT(pr, 'titulo'))}</h3>
-      <p>${it ? `${pr.qtd} × ${esc(exT(it, 'nome'))} = <b class="num">${fmt(pr.qtd * it.preco)}</b>. ` : ''}${L === 'en' ? `When you confirm the order you get 1 ${esc(exT(pr, 'premio'))}.` : `Ao confirmar o pedido ganha 1 ${esc(exT(pr, 'premio'))}.`}${ate ? (L === 'en' ? ` Valid until ${ate}.` : ` Válido até ${ate}.`) : ''}</p>
-      <div class="actions">${it ? `<button class="btn primary" type="button" id="ev-add">${L === 'en' ? 'Add to my order' : 'Juntar ao pedido'}</button>` : `<button class="btn primary" type="button" id="ev-ch">${t('telChamar')}</button>`}<button class="btn ghost" type="button" id="ev-x">${t('fechar')}</button></div>`, r => {
+      <p>${it ? `${pr.qtd} × ${esc(exT(it, 'nome'))} = <b class="num">${fmt(pr.qtd * it.preco)}</b>. ` : ''}${tl(`Ao confirmar o pedido ganha 1 ${esc(exT(pr, 'premio'))}.`, `When you confirm the order you get 1 ${esc(exT(pr, 'premio'))}.`, `确认下单即可获得 1 ${esc(exT(pr, 'premio'))}。`)}${ate ? tl(` Válido até ${ate}.`, ` Valid until ${ate}.`, `有效期至${ate}。`) : ''}</p>
+      <div class="actions">${it ? `<button class="btn primary" type="button" id="ev-add">${tl('Juntar ao pedido', 'Add to my order', '加入订单')}</button>` : `<button class="btn primary" type="button" id="ev-ch">${t('telChamar')}</button>`}<button class="btn ghost" type="button" id="ev-x">${t('fechar')}</button></div>`, r => {
       r.querySelector('#ev-x').addEventListener('click', closeSheet);
       const ch = r.querySelector('#ev-ch'); if (ch) ch.addEventListener('click', async () => { try { await api('chamarGarcom', code, 'Preciso de ajuda', ''); closeSheet(); toast(t('chamado')); poll(); } catch (x) { toast(x.message); } });
       const add = r.querySelector('#ev-add'); if (add) add.addEventListener('click', () => {
@@ -189,18 +205,18 @@
   }
   // aviso do prémio logo a seguir a confirmar o pedido
   function premioSheet(ps, novo) {
-    openSheet(`<p class="muted" style="text-align:center;margin:0 0 4px">${novo ? t('telMeu') : t('enviado')}</p>` + ps.map(p => `<div class="ev-premio"><svg class="ico" aria-hidden="true"><use href="#i-presente"/></svg><span class="eyebrow">${esc(p.titulo)}</span><h3>${L === 'en' ? 'You won' : 'Ganhou'} ${p.n} ${esc(L === 'en' && p.premio_en ? p.premio_en : p.premio)}</h3><p>${esc(L === 'en' && p.msg_en ? p.msg_en : p.msg)}</p></div>`).join('') + `<div class="actions"><button class="btn primary" type="button" id="ev-ok">OK</button></div>`, r => r.querySelector('#ev-ok').addEventListener('click', closeSheet));
+    openSheet(`<p class="muted" style="text-align:center;margin:0 0 4px">${novo ? t('telMeu') : t('enviado')}</p>` + ps.map(p => `<div class="ev-premio"><svg class="ico" aria-hidden="true"><use href="#i-presente"/></svg><span class="eyebrow">${esc(p.titulo)}</span><h3>${tl('Ganhou', 'You won', '您获得了')} ${p.n} ${esc(exT(p, 'premio'))}</h3><p>${esc(exT(p, 'msg'))}</p></div>`).join('') + `<div class="actions"><button class="btn primary" type="button" id="ev-ok">OK</button></div>`, r => r.querySelector('#ev-ok').addEventListener('click', closeSheet));
   }
   function renderHl() {
-    document.getElementById('c-hl').innerHTML = M.destaques.map(d => { if (d.tipo === 'oferta') return valeHtml(d); const cor = { prato_do_dia: 'acc', promocao: 'sea' }[d.tipo] || ''; const tipo = { prato_do_dia: L === 'en' ? 'Dish of the day' : 'Prato do dia', chef: L === 'en' ? "Chef's suggestion" : 'Sugestão do chef', promocao: L === 'en' ? 'Promotion' : 'Promoção', evento: L === 'en' ? 'Event' : 'Evento' }[d.tipo] || d.tipo; return `<div class="h ${cor}"><div><span class="eyebrow">${esc(tipo)}</span><b>${esc(exT(d, 'titulo'))}</b><small>${esc(exT(d, 'texto'))}</small></div>${d.item && byId[d.item] ? `<button type="button" data-item="${d.item}">${L === 'en' ? 'See in menu' : 'Ver no menu'}</button>` : ''}</div>`; }).join('');
+    document.getElementById('c-hl').innerHTML = M.destaques.map(d => { if (d.tipo === 'oferta') return valeHtml(d); const cor = { prato_do_dia: 'acc', promocao: 'sea' }[d.tipo] || ''; const tipo = { prato_do_dia: tl('Prato do dia', 'Dish of the day', '今日特色菜'), chef: tl('Sugestão do chef', "Chef's suggestion", '主厨推荐'), promocao: tl('Promoção', 'Promotion', '促销'), evento: tl('Evento', 'Event', '活动') }[d.tipo] || d.tipo; return `<div class="h ${cor}"><div><span class="eyebrow">${esc(tipo)}</span><b>${esc(exT(d, 'titulo'))}</b><small>${esc(exT(d, 'texto'))}</small></div>${d.item && byId[d.item] ? `<button type="button" data-item="${d.item}">${tl('Ver no menu', 'See in menu', '在菜单中查看')}</button>` : ''}</div>`; }).join('');
     document.querySelectorAll('#c-hl button[data-item]').forEach(b => b.addEventListener('click', () => itemSheet(b.dataset.item)));
     document.querySelectorAll('#c-hl button[data-reg]').forEach(b => b.addEventListener('click', () => registoSheet()));
     atalhos();
   }
   function valeHtml(d) {
-    const ate = d.fim ? new Date(d.fim) : null; const dataTxt = ate && !isNaN(ate) ? ate.toLocaleDateString(L === 'en' ? 'en-GB' : 'pt-PT', { day: 'numeric', month: 'long' }) : '';
+    const ate = d.fim ? new Date(d.fim) : null; const dataTxt = ate && !isNaN(ate) ? ate.toLocaleDateString(loc(), { day: 'numeric', month: 'long' }) : '';
     const membro = d.so_membros; const bloqueado = membro && !cli;
-    const acao = bloqueado ? `<button type="button" data-reg="1">${t('ofertaReg')}</button>` : (d.item && byId[d.item] && noMenu(d.item) ? `<button type="button" data-item="${d.item}">${L === 'en' ? 'See in menu' : 'Ver no menu'}</button>` : '');
+    const acao = bloqueado ? `<button type="button" data-reg="1">${t('ofertaReg')}</button>` : (d.item && byId[d.item] && noMenu(d.item) ? `<button type="button" data-item="${d.item}">${tl('Ver no menu', 'See in menu', '在菜单中查看')}</button>` : '');
     return `<div class="vale${membro ? ' membro' : ''}">${ic('presente')}<div><span class="eyebrow">${membro ? t('soMembros') : t('oferta')}</span><b>${esc(exT(d, 'titulo'))}</b>${d.texto ? `<small>${esc(exT(d, 'texto'))}</small>` : ''}<small class="vale-pe">${dataTxt ? esc(t('validoAte').replace('{d}', dataTxt)) + '. ' : ''}${bloqueado ? '' : t('ofertaUsar')}</small></div>${acao}</div>`;
   }
   // ---- 8. atalhos grandes para as quatro partes do menu ----
@@ -215,7 +231,7 @@
   function renderMenu(q) {
     q = (q || '').toLowerCase();
     const anim = !jaAnimado && !q; jaAnimado = true; let gi = 0;
-    document.getElementById('c-menu').innerHTML = M.menu.map(c => { const its = c.itens.filter(i => !q || nome(i).toLowerCase().includes(q) || i.nome.toLowerCase().includes(q)); if (!its.length) return ''; return `<div class="grp${anim ? ' anim' : ''}" data-grp="${esc(c.nome)}"${anim ? ` style="animation-delay:${Math.min(gi++ * 70, 560)}ms"` : ''}><h2>${svgIc(c.nome)}${esc(secN(c))}</h2>${its.map(i => `<button class="item" type="button" data-item="${i.id}">${i.foto ? `<img class="ith" loading="lazy" src="${esc(fotoSrc(i.foto, 160))}" alt="">` : ''}<span class="n">${esc(nome(i))}${i.etiquetas.includes('chef') ? `<span class="star">${t('sug')}</span>` : ''}${i.descricao ? `<br><span class="muted" style="font-weight:400;font-size:13px">${esc(L === 'en' && i.descricao_en ? i.descricao_en : i.descricao)}</span>` : ''}${promoDe(i.id) ? `<br><span class="inc promo">${esc(t('promoTag').replace('{q}', promoDe(i.id).qtd))}</span>` : ''}${M.regras[i.id] ? `<br><span class="inc">${t('combina')}...</span>` : ''}</span><span class="p num">${i.variantes.length ? (L === 'en' ? 'from ' : 'desde ') + fmt(Math.min(...i.variantes.map(v => v.preco))) : fmt(i.preco)}</span></button>`).join('')}</div>`; }).join('');
+    document.getElementById('c-menu').innerHTML = M.menu.map(c => { const its = c.itens.filter(i => !q || nome(i).toLowerCase().includes(q) || i.nome.toLowerCase().includes(q)); if (!its.length) return ''; return `<div class="grp${anim ? ' anim' : ''}" data-grp="${esc(c.nome)}"${anim ? ` style="animation-delay:${Math.min(gi++ * 70, 560)}ms"` : ''}><h2>${svgIc(c.nome)}${esc(secN(c))}</h2>${its.map(i => `<button class="item" type="button" data-item="${i.id}">${i.foto ? `<img class="ith" loading="lazy" src="${esc(fotoSrc(i.foto, 160))}" alt="">` : ''}<span class="n">${esc(nome(i))}${ptNome(i)}${i.etiquetas.includes('chef') ? `<span class="star">${t('sug')}</span>` : ''}${i.descricao ? `<br><span class="muted" style="font-weight:400;font-size:13px">${esc(desc(i))}</span>` : ''}${promoDe(i.id) ? `<br><span class="inc promo">${esc(t('promoTag').replace('{q}', promoDe(i.id).qtd))}</span>` : ''}${M.regras[i.id] ? `<br><span class="inc">${t('combina')}...</span>` : ''}</span><span class="p num">${i.variantes.length ? tl('desde ', 'from ', '起价 ') + fmt(Math.min(...i.variantes.map(v => v.preco))) : fmt(i.preco)}</span></button>`).join('')}</div>`; }).join('');
     document.querySelectorAll('#c-menu .item').forEach(b => b.addEventListener('click', () => itemSheet(b.dataset.item)));
     // realça na barra de secções a que está no ecrã
     if (spy) spy.disconnect();
@@ -226,7 +242,7 @@
     const it = byId[id]; if (!it) return; const st = { qtd: 1, v: 0, mods: new Map(), extras: new Set() };
     const regra = M.regras[id]; const sug = (regra && horarioOk(regra.horario) ? regra.itens : []).map(x => byId[x]).filter(Boolean);
     const modGroups = it.modificadores || [];
-    openSheet(`<span class="eyebrow">${esc(catN(it))}</span><h3>${esc(nome(it))}</h3>${it.foto ? `<img class="foto" src="${esc(fotoSrc(it.foto, 1000))}" alt="" loading="lazy">` : ''}${it.descricao ? `<p class="muted" style="margin:0 0 8px">${esc(L === 'en' && it.descricao_en ? it.descricao_en : it.descricao)}</p>` : ''}${vivinoHtml(it.vivino)}<div class="price num" id="sh-price"></div>
+    openSheet(`<span class="eyebrow">${esc(catN(it))}</span><h3>${esc(nome(it))}</h3>${ptNome(it)}${it.foto ? `<img class="foto" src="${esc(fotoSrc(it.foto, 1000))}" alt="" loading="lazy">` : ''}${it.descricao ? `<p class="muted" style="margin:0 0 8px">${esc(desc(it))}</p>` : ''}${vivinoHtml(it.vivino)}<div class="price num" id="sh-price"></div>
       ${it.variantes.length ? `<div class="eyebrow">${t('tam')}</div><div class="opts" id="sh-var">${it.variantes.map((v, i) => `<button type="button" class="opt ${i === 0 ? 'on' : ''}" data-i="${i}"><span>${esc(exT(v, 'nome'))}</span><span class="num">${fmt(v.preco)}</span></button>`).join('')}</div>` : ''}
       ${modGroups.map((g, gi) => `<div class="eyebrow">${esc(exT(g, 'nome'))}${g.obrigatorio ? '<span class="req" aria-label="obrigatório">*</span>' : ''}${g.unica ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">(${t('escolha1')})</span>` : ''}</div><div class="opts" data-g="${gi}">${g.opcoes.map((o, oi) => `<button type="button" class="opt" data-o="${oi}"><span>${esc(exT(o, 'nome'))}</span><span class="num">${o.preco ? '+ ' + fmt(o.preco) : ''}</span></button>`).join('')}</div>`).join('')}
       ${sug.length ? `<div class="sug"><span class="eyebrow">${t('combina')}</span><div class="chips">${sug.map(s => `<button type="button" class="chip" data-i="${s.id}">+ ${esc(nome(s))} (${fmt(s.preco)})</button>`).join('')}</div></div>` : ''}
@@ -246,7 +262,7 @@
         const p = price(); const mods = []; st.mods.forEach((set, gi) => set.forEach(oi => mods.push(modGroups[gi].nome + ': ' + modGroups[gi].opcoes[oi].nome)));
         carrinho.push({ item: it.id, nome: it.nome, cat: it.catNome, qtd: st.qtd, preco: p, variante: it.variantes.length ? it.variantes[st.v].nome : '', mods, nota: '' });
         sug.forEach(s => { sugs.push({ tipo: 'combina', origem: it.id, item: s.id, aceite: st.extras.has(s.id) }); if (st.extras.has(s.id)) carrinho.push({ item: s.id, nome: s.nome, cat: s.catNome, qtd: 1, preco: s.preco, variante: '', mods: [], nota: '' }); });
-        closeSheet(); cartBar(); toast((L === 'en' ? 'Added to the order of table ' : 'Adicionado ao pedido da mesa ') + mesa.nome);
+        closeSheet(); cartBar(); toast(tl('Adicionado ao pedido da mesa ', 'Added to the order of table ', '已加入订单，桌号 ') + mesa.nome);
       });
     });
   }
@@ -273,7 +289,7 @@
     });
   }
   document.getElementById('c-call').addEventListener('click', () => {
-    openSheet(`<h3>${t('chamar')}, ${L === 'en' ? 'table' : 'mesa'} ${esc(mesa.nome)}</h3><p class="muted" style="margin:0 0 10px">${t('motivo')}</p><div class="opts">${M.motivos.filter(m => !/pão|água|alterar/i.test(m)).map(m => `<button type="button" class="opt" data-m="${esc(m)}"><span>${esc(tx(m))}</span></button>`).join('')}<button type="button" class="opt" data-m="Conta"><span><b>${t('conta')}</b></span></button></div><label class="eyebrow">${t('pessoas')}</label><input id="ch-p" inputmode="numeric" style="width:100%;margin-top:4px">`, r => r.querySelectorAll('.opt').forEach(b => b.addEventListener('click', async () => {
+    openSheet(`<h3>${t('chamar')}${tl(', ', ', ', '，')}${tl('mesa', 'table', '桌号')} ${esc(mesa.nome)}</h3><p class="muted" style="margin:0 0 10px">${t('motivo')}</p><div class="opts">${M.motivos.filter(m => !/pão|água|alterar/i.test(m)).map(m => `<button type="button" class="opt" data-m="${esc(m)}"><span>${esc(tx(m))}</span></button>`).join('')}<button type="button" class="opt" data-m="Conta"><span><b>${t('conta')}</b></span></button></div><label class="eyebrow">${t('pessoas')}</label><input id="ch-p" inputmode="numeric" style="width:100%;margin-top:4px">`, r => r.querySelectorAll('.opt').forEach(b => b.addEventListener('click', async () => {
       if (b.dataset.m === 'Conta' && M.fid) { pedirConta(r.querySelector('#ch-p').value); return; }
       try { const res = await api('chamarGarcom', code, b.dataset.m, r.querySelector('#ch-p').value); closeSheet(); if (res.repetida) { const c = estado.chamadas.find(x => x.id === res.id); toast(t('jaChamou').replace('{m}', c ? Math.round(mins(c.c0)) : '1')); } else toast(b.dataset.m === 'Conta' ? t('contaPedida') : t('chamado')); poll(); } catch (e) { toast(e.message); }
     })));
@@ -381,7 +397,7 @@
   }
   function obrigadoSheet() {
     const f = FID(); const jaAv = estado.avaliada || avEnviada;
-    openSheet(`<div class="obg"><div class="obg-hero">${ic('check')}<h3>${t('obrigado')}</h3>${f.agradecimento ? `<p>${esc(f.agradecimento)}</p>` : ''}<p class="muted">${t('contaCaminho')}</p></div>
+    openSheet(`<div class="obg"><div class="obg-hero">${ic('check')}<h3>${t('obrigado')}</h3>${f.agradecimento ? `<p>${esc(exT(f, 'agradecimento'))}</p>` : ''}<p class="muted">${t('contaCaminho')}</p></div>
       <div id="obg-ct"></div>
       <section class="obg-av" id="obg-av">${jaAv ? `<p class="obg-ok">${ic('check')} ${t('avObrigado')}</p>` : `
         <h4 id="obg-q1">${esc(qAtend())}</h4><div class="stars" id="obg-st" role="radiogroup" aria-label="${esc(t('estrelasL'))}">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" aria-checked="${n === av.estrelas}" aria-label="${n}" data-n="${n}" class="${n <= av.estrelas ? 'on' : ''}">${ic('estrela')}</button>`).join('')}</div>
@@ -440,7 +456,7 @@
     document.getElementById('tel-av').addEventListener('click', chamarTel);
   }
   async function poll() { try { estado = await api('estadoMesaCliente', code, visita.id); renderOrders(); telAviso(); const k = JSON.stringify(estado.supervisor || null), box = document.getElementById('obg-sup'); if (k !== supKey && box && !document.getElementById('sup-txt')) { box.innerHTML = supHtml(); ligaSup(document.getElementById('sheet-root')); } supKey = k; } catch (e) {} }
-  render(); poll(); setInterval(poll, CNB.POLL_CLIENTE_MS); setTimeout(actualizaCartao, 1500);
+  applyLang(); poll(); setInterval(poll, CNB.POLL_CLIENTE_MS); setTimeout(actualizaCartao, 1500);
 })();
 </script>
 </body>

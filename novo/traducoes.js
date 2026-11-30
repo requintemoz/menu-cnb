@@ -198,6 +198,7 @@ window.TRAD_EN = {
   'Mais pão / água': 'More bread or water',
   'Alterar o pedido': 'Change my order',
   'Outro': 'Other',
+  'Foi um prazer recebê-lo no Requinte. Volte sempre!': 'It was a pleasure to welcome you to Requinte. Come back soon!',
 
   /* modificadores (criados no Loyverse a 9/11/2026) */
   'Ponto da carne': 'Cooking',
@@ -253,3 +254,28 @@ window.TRAD_EN_REGRAS = [
   [/(\d+) anos\b/gi, '$1 years'], [/\((\d+) pessoas\)/gi, '(for $1)'], [/\((\d+) pax\)/gi, '(for $1)'],
   [/^Taça de vinho /i, 'Glass of '], [/^Taça /i, 'Glass of ']
 ];
+
+/* Traduções para chinês simplificado (desde 29/11/2026).
+   Os nomes, descrições e secções dos artigos estão no servidor (menu_extra.nome_zh, descricao_zh, seccao_zh).
+   Aqui ficam os textos que vêm do Loyverse ou da configuração: modificadores, motivos de chamada, promoções e etiquetas.
+   O que não estiver em chinês aparece em inglês. */
+window.TRAD_ZH = {
+  /* modificadores do Loyverse */
+  'Ponto da carne': '牛排熟度', 'Mal passado': '三分熟', 'Ao ponto': '五分熟', 'Bem passado': '全熟',
+  'Tipo de chá': '茶的种类', 'Preto': '红茶', 'Verde': '绿茶', 'Camomila': '洋甘菊茶',
+  'Temperatura': '温度', 'Fresca (gelada)': '冰镇', 'Natural (ambiente)': '常温',
+  'Como servir': '饮用方式', 'Puro': '纯饮', 'Com gelo': '加冰',
+  'Extras pizza': '披萨加料', 'Azeitona extra': '加橄榄', 'Queijo extra': '加芝士',
+  'Pequena': '小份', 'Normal': '标准', 'Média': '中份', 'Grande': '大份',
+  /* textos da Config e motivos de chamada */
+  'Bem-vindo. Peça daqui ou chame o garçom quando quiser.': '欢迎光临。您可以在这里直接点餐，也可以随时呼叫服务员。',
+  'O seu garçom já vem.': '服务员马上就来。',
+  'Desculpe, este artigo esgotou. O garçom vai propor-lhe uma alternativa.': '抱歉，此菜品已售罄。服务员会为您推荐其他选择。',
+  'Foi um prazer recebê-lo no Requinte. Volte sempre!': '很高兴在 Requinte 接待您，欢迎再次光临！',
+  'Preciso de ajuda': '需要帮助', 'Pedir de outro telemóvel': '用另一部手机点餐', 'Mais pão / água': '加面包或水', 'Alterar o pedido': '修改订单', 'Outro': '其他',
+  /* etiquetas */
+  'vegetariano': '素食', 'vegano': '纯素', 'picante': '辣', 'sem glúten': '无麸质', 'novo': '新品', 'popular': '人气', 'recomendado': '推荐',
+  /* promoções do Cartão Requinte e brindes */
+  'Slush': '冰沙', 'Sobremesas': '甜点', 'Sobremesa': '甜点', 'Um slush à escolha': '一杯任选冰沙', 'Uma sobremesa à escolha': '一份任选甜点',
+  'Um café': '一杯咖啡', 'Café': '咖啡', 'Aniversário: Uma sobremesa à escolha': '生日礼：一份任选甜点'
+};
