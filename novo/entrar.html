@@ -34,17 +34,17 @@
   // as páginas do restaurante ficam na mesma pasta desta página; as dos bilhetes e das mesas têm endereço próprio
   const destino = url => url.indexOf('/menu-cnb/') === 0 ? new URL(url.slice('/menu-cnb/'.length), location.href).href : new URL(url, location.origin).href;
 
-  function formPin(nomes) {
-    el.innerHTML = `<div class="card login"><h2>Entrar</h2><p class="muted" style="margin:0 0 10px">Escolha o seu nome e escreva o PIN (o mesmo do Loyverse).</p>
-      <div class="grid"><label>Nome<br><select id="e-nome"><option value="">Escolher...</option>${nomes.map(n => `<option>${esc(n.nome)}</option>`).join('')}</select></label>
+  function formPin() {
+    el.innerHTML = `<div class="card login"><h2>Entrar</h2><p class="muted" style="margin:0 0 10px">Escreva o seu nome (como está na equipa) e o PIN.</p>
+      <div class="grid"><label>Nome<br><input id="e-nome" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60"></label>
       <label>PIN<br><input id="e-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
       <button class="btn primary" id="e-go" type="button">Entrar</button><div id="e-msg" role="alert"></div>
       <button class="troca" id="e-email" type="button">Entrar com email e palavra-passe</button></div></div>`;
     const ultimo = (() => { try { return localStorage.getItem('cnb-ultimo-nome') || ''; } catch (e) { return ''; } })();
-    if (ultimo && nomes.some(n => n.nome === ultimo)) document.getElementById('e-nome').value = ultimo;
+    if (ultimo) { document.getElementById('e-nome').value = ultimo; document.getElementById('e-pin').focus(); }
     const go = async () => {
-      const nome = document.getElementById('e-nome').value, pin = document.getElementById('e-pin').value.trim(); const msg = document.getElementById('e-msg'); const b = document.getElementById('e-go');
-      if (!nome) { msg.textContent = 'Escolha o seu nome.'; return; } if (!/^\d{4,6}$/.test(pin)) { msg.textContent = 'O PIN tem 4 a 6 algarismos.'; return; }
+      const nome = document.getElementById('e-nome').value.trim().replace(/\s+/g, ' '), pin = document.getElementById('e-pin').value.trim(); const msg = document.getElementById('e-msg'); const b = document.getElementById('e-go');
+      if (!nome) { msg.textContent = 'Escreva o seu nome.'; return; } if (!/^\d{4,6}$/.test(pin)) { msg.textContent = 'O PIN tem 4 a 6 algarismos.'; return; }
       b.disabled = true; msg.textContent = '';
       try {
         const r = await fetch(C.SUPABASE_URL + '/functions/v1/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: C.SUPABASE_KEY, Authorization: 'Bearer ' + C.SUPABASE_KEY }, body: JSON.stringify({ nome, pin }) });
@@ -88,7 +88,7 @@
   async function inicio() {
     el.innerHTML = '<div class="empty">A abrir...</div>';
     try { const { data } = await sb.auth.getSession(); if (data && data.session) { await entrou(false); return; } } catch (e) {}
-    try { formPin(await U.api('listarNomes')); } catch (e) { el.innerHTML = `<div class="card login"><h2>Sem ligação</h2><p>Não foi possível ligar ao servidor. Verifique a internet e tente de novo.</p><div class="actions"><button class="btn" type="button" onclick="location.reload()">Tentar de novo</button></div></div>`; }
+    formPin();
   }
   inicio();
 })();
