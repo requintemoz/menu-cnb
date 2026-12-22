@@ -32,7 +32,13 @@
   const para = new URLSearchParams(location.search).get('para') || '';
   const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(error.message); return data; };
   // as páginas do restaurante ficam na mesma pasta desta página; as dos bilhetes e das mesas têm endereço próprio
-  const destino = url => url.indexOf('/menu-cnb/') === 0 ? new URL(url.slice('/menu-cnb/'.length), location.href).href : new URL(url, location.origin).href;
+  // páginas que existem nesta pasta; as outras (por exemplo o painel de gestão) ficam na raiz do menu-cnb
+  const AQUI = ['balcao.html', 'fotos.html', 'garcom.html', 'gestao.html', 'index.html', 'registo.html'];
+  const destino = url => {
+    if (url.indexOf('/menu-cnb/') !== 0) return new URL(url, location.origin).href;
+    const pag = url.slice('/menu-cnb/'.length);
+    return AQUI.indexOf(pag.split(/[?#]/)[0]) >= 0 ? new URL(pag, location.href).href : new URL(url, location.origin).href;
+  };
 
   function formPin() {
     el.innerHTML = `<div class="card login"><h2>Entrar</h2><p class="muted" style="margin:0 0 10px">Escreva o seu nome (como está na equipa) e o PIN.</p>
