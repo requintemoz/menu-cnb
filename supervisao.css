@@ -38,7 +38,8 @@
 .ls .cor{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
 #sup .s-seg .btn{padding:0 11px}#sup .s-seg .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .s-seg label{font-size:14px;color:var(--muted)}.s-seg input[type=time]{padding:0 6px}
-.eq{display:grid;grid-template-columns:1.2fr 1.4fr 1.3fr auto;gap:8px;margin-top:8px}
+.eq{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px;align-items:end;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.eq label.sm{display:grid;gap:2px;font-size:13px;color:var(--muted,#5b6472)}
 /* mes */
 .pal{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.pal .btn[aria-pressed=true]{outline:3px solid var(--sea);outline-offset:1px}
 #sup .pal .cF,#sup .pal .cFE{color:var(--muted)}

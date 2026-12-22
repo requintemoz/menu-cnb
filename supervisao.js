@@ -7,13 +7,17 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0)
 // "Hoje" é o dia de trabalho: até às 5h ainda conta o dia anterior (fecho às 2h)
 const hoje = () => E.fd(new Date(Date.now() - 5 * 3600e3));
 const S = { staff: {}, days: {}, pres: {}, vendas: {}, avisos: {}, regras: {}, notas: [], eu: null, equipa: null, acessos: [], artigos: null, de: '', ate: '' };
-const V = { tab: 'hoje', seg: E.monday(hoje()), dia: '', pd: hoje(), mes: hoje().slice(0, 7), pin: 'M', dr: {}, ar: {} };
+const V = { eq: 'sala', tab: 'hoje', seg: E.monday(hoje()), dia: '', pd: hoje(), mes: hoje().slice(0, 7), pin: 'M', dr: {}, ar: {} };
 let undo = null, pend = false, lido = false, ocupado = 0;
 const cfg = () => ({ ...E.CFG, ...S.regras }), get = d => S.days[d], dia = d => S.days[d] || E.novoDia(d), ds = () => E.week(V.seg);
 const TP = { e: 'Efectivo', a: 'Eventual com acordo', d: 'Contratado ao dia' }, n1 = x => String(Math.round(x * 10) / 10).replace('.', ',');
 const ordem = (a, b) => a[1].ordem - b[1].ordem || a[1].nome.localeCompare(b[1].nome);
-const ppl = t => Object.entries(S.staff).filter(([, p]) => p.tipo === t).sort(ordem);
-const visiveis = (t, D) => ppl(t).filter(([id, p]) => p.activo || D.some(d => (get(d)?.as || {})[id] || (S.pres[d] || {})[id]?.e));
+const eqDe = p => E.eqDe(p), naEq = (p, q) => q === 'todos' || eqDe(p) === (q || 'sala');
+const ppl = (t, q) => Object.entries(S.staff).filter(([, p]) => p.tipo === t && naEq(p, q)).sort(ordem);
+const todos = (q, D) => Object.entries(S.staff).filter(([id, p]) => naEq(p, q) && (p.activo || D.some(d => (get(d)?.as || {})[id] || (S.pres[d] || {})[id]?.e))).sort(ordem);
+const chips = (todosT) => `<div class="row s-seg" style="margin-top:10px">${Object.entries({ ...E.EQ, ...(todosT ? { todos: 'Todos' } : {}) }).map(([k, t]) => `<button type="button" class="btn" data-eq="${k}" aria-pressed="${V.eq === k}">${t}</button>`).join('')}</div>`;
+const lin = (y, k, id) => E.linha(y, k, S.staff[id], cfg());
+const visiveis = (t, D, q) => ppl(t, q).filter(([id, p]) => p.activo || D.some(d => (get(d)?.as || {})[id] || (S.pres[d] || {})[id]?.e));
 const alertas = D => E.alertas(D, get, S.staff, cfg()).filter(a => !a.d || a.d >= hoje()); // os dias passados já não têm remédio
 const cheio = d => Object.values(get(d)?.as || {}).some(c => E.SH[c]);
 const diasMes = m => { const [y, k] = m.split('-').map(Number), n = new Date(y, k, 0).getDate(); return Array.from({ length: n }, (_, i) => m + '-' + String(i + 1).padStart(2, '0')); };
@@ -62,7 +66,7 @@ function mudaTurnos(l, dias) {
   l.forEach(x => { const y = S.days[x.data] ||= E.novoDia(x.data); if ('codigo' in x) y.as[x.pessoa] = x.codigo; for (const k in CP) if (k in x) ((S.pres[x.data] ||= {})[x.pessoa] ||= {})[CP[k]] = x[k]; });
   render(true); grava({ turnos: l, dias: dias || [] }); return antes;
 }
-function mudaPessoa(id, parte) { S.staff[id] = { nome: '', tipo: 'd', tel: '', activo: true, ordem: 60 + Object.keys(S.staff).length, ...S.staff[id], ...parte }; render(true); return grava({ pessoas: [{ id, ...S.staff[id] }] }); }
+function mudaPessoa(id, parte) { S.staff[id] = { nome: '', tipo: 'd', tel: '', activo: true, ordem: 60 + Object.keys(S.staff).length, equipa: 'sala', funcao: '', turno: '', hi: '', hf: '', ...S.staff[id], ...parte }; render(true); return grava({ pessoas: [{ id, ...S.staff[id] }] }); }
 function pergunta(t, x, sim, fn) { $('dt').textContent = t; $('dx').textContent = x; $('ds').textContent = sim; $('ds').onclick = () => { $('dlg').close(); fn(); }; $('dlg').showModal(); }
 $('dn').onclick = () => $('dlg').close();
 
@@ -76,7 +80,7 @@ function presencas(d) {
   if (!l.length) return '<p class="muted">Ainda não há turnos marcados neste dia. Preencha a escala, ou use a página do mês para dias passados.</p><div class="row" style="margin-top:8px"><button type="button" class="btn" data-tab="escala">Abrir a escala</button><button type="button" class="btn" data-tab="mes">Abrir o mês</button></div>';
   const q = { P: 0, AT: 0, F: 0, J: 0 }; l.forEach(([id]) => { if (P[id]?.e) q[P[id].e]++; }); const falta = l.length - q.P - q.AT - q.F - q.J;
   return `<p>Presentes: ${q.P + q.AT}. Com atraso: ${q.AT}. Faltas: ${q.F + q.J}. Por registar: ${falta}.</p>${falta && d <= hoje() ? `<div class="row" style="margin-top:8px"><button type="button" class="btn" data-todos="${d}">Marcar os ${falta} em falta como presentes</button></div>` : ''}
-  <div class="ls">${['M', 'T', 'N'].map(k => l.filter(x => x[1] === k).sort((a, b) => ordem([0, S.staff[a[0]]], [0, S.staff[b[0]]])).map(([id]) => { const r = P[id] || {}; return `<div><div><b>${esc(S.staff[id].nome)}</b><br><span class="sm muted"><i class="cor c${k}"></i>${E.SH[k]}, ${E.linha(y, k)}</span></div><div class="row s-seg">${Object.entries(EST).map(([e, t]) => `<button type="button" class="btn" id="p_${id}_${e}" data-p="${d}|${id}|${e}" aria-pressed="${r.e === e}">${t}</button>`).join('')}${r.e === 'P' || r.e === 'AT' ? `<label>Entrou ${inp('pi_' + id, 'time', r.i, `data-pt="${d}|${id}|entrada"`)}</label><label>Saiu ${inp('po_' + id, 'time', r.o, `data-pt="${d}|${id}|saida"`)}</label>` : ''}${r.e === 'F' || r.e === 'J' ? `<label>Motivo ou substituto ${inp('pn_' + id, 'text', r.n, `maxlength="300" data-pt="${d}|${id}|nota"`)}</label>` : ''}</div></div>`; }).join('')).join('')}</div>`;
+  <div class="ls">${['M', 'T', 'N'].map(k => l.filter(x => x[1] === k).sort((a, b) => ordem([0, S.staff[a[0]]], [0, S.staff[b[0]]])).map(([id]) => { const r = P[id] || {}; return `<div><div><b>${esc(S.staff[id].nome)}</b><br><span class="sm muted"><i class="cor c${k}"></i>${E.SH[k]}, ${lin(y, k, id)}${eqDe(S.staff[id]) !== 'sala' || S.staff[id].funcao ? '<br>' + esc(S.staff[id].funcao || E.EQ[eqDe(S.staff[id])]) : ''}</span></div><div class="row s-seg">${Object.entries(EST).map(([e, t]) => `<button type="button" class="btn" id="p_${id}_${e}" data-p="${d}|${id}|${e}" aria-pressed="${r.e === e}">${t}</button>`).join('')}${r.e === 'P' || r.e === 'AT' ? `<label>Entrou ${inp('pi_' + id, 'time', r.i, `data-pt="${d}|${id}|entrada"`)}</label><label>Saiu ${inp('po_' + id, 'time', r.o, `data-pt="${d}|${id}|saida"`)}</label>` : ''}${r.e === 'F' || r.e === 'J' ? `<label>Motivo ou substituto ${inp('pn_' + id, 'text', r.n, `maxlength="300" data-pt="${d}|${id}|nota"`)}</label>` : ''}</div></div>`; }).join('')).join('')}</div>`;
 }
 const TA = { esgotado: 'Não temos', promocao: 'Promoção', evento: 'Evento', informacao: 'Informação', urgente: 'Urgente' }, CA = { esgotado: 'crit', promocao: 'ok', evento: 'sea', informacao: 'grey', urgente: 'crit' };
 const vivo = a => a.activo && (!a.fim || new Date(a.fim) > new Date());
@@ -98,12 +102,26 @@ function vHoje() {
   <section><h2>A resolver nesta semana</h2><ul class="al">${al.length ? al.map(a => `<li class="${a.nv === 2 ? 'v' : ''}">${esc(a.tx)}</li>`).join('') : '<li>Nada a resolver.</li>'}</ul></section>
   <section><h2>Outras páginas</h2><div class="pags">${S.acessos.filter(a => a.id !== 'supervisao').map((a, i) => `<a class="btn" href="${esc(destino(a.url))}">${esc(a.titulo)}</a>`).join('')}</div></section></div></div>`;
 }
-function vEscala() {
+function vEscala() { return (V.eq === 'sala' || V.eq === 'todos' ? vEscalaSala() : vEscalaEq()).replace('<section>', '<section>' + chips()); }
+const CODE = { M: 'Manhã', T: 'Tarde', N: 'Até ao fecho', F: 'Folga', FE: 'Férias', A: 'Ausente' };
+function vEscalaEq() {
+  const D = ds(), c = cfg(), q = E.teq(c, V.eq), temAnt = E.week(E.add(V.seg, -7)).some(d => Object.entries(get(d)?.as || {}).some(([i, x]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && x));
+  const L = todos(V.eq, D), fs = [...new Set(L.map(([, p]) => p.funcao || ''))];
+  const cel = (id, d) => { const x = (get(d)?.as || {})[id] || ''; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...CODE }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
+  const cob = D.map(d => { const l = Object.entries(get(d)?.as || {}).filter(([i, x]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && E.SH[x]), m = l.filter(x => x[1] === 'M').length, t = l.length - m; return !l.length ? '<td class="muted">sem turnos</td>' : `<td><span class="${m < q.mM ? 'f' : ''}">${m} de ${q.mM} manhã</span><br><span class="${t < q.mT ? 'f' : ''}">${t} de ${q.mT} tarde</span></td>`; }).join('');
+  const al = alertas(D).filter(a => a.tx.includes(E.EQ[V.eq].toLowerCase()) || L.some(([, p]) => a.tx.startsWith(p.nome + ':')));
+  return `<section>${semana()}<p class="sm muted" style="margin-top:8px">Manhã: ${E.ht(q.Mi)} às ${E.ht(q.Mf)}. Tarde: ${E.ht(q.Ti)} às ${E.ht(q.Tf)}. "Até ao fecho" vai da entrada da tarde ao fecho do dia. Quem tem horário próprio (por exemplo, das 18h ao fecho) aparece com ele nas mensagens. As horas mudam-se em Equipa e regras.</p>
+  <div class="row" style="margin-top:10px"><button type="button" id="copiar" class="btn primary"${temAnt ? '' : ' disabled'}>Copiar semana anterior</button><button type="button" class="btn" id="proporEq">Preencher com o turno habitual</button><button type="button" class="btn" id="undo"${undo ? '' : ' disabled'}>Anular</button></div>
+  <div class="scroll" style="margin-top:12px" id="gs"><table id="g"><thead><tr><th class="n"></th>${D.map(d => { const y = dia(d); return `<th><span class="hd ${y.tipo}" style="display:block"><b style="display:block">${E.dl(d)}</b><span style="display:block">${esc(y.nome || (y.tipo === 'pico' ? 'Dia de pico' : 'Dia normal'))}</span></span></th>`; }).join('')}</tr></thead>
+  <tbody><tr class="cb"><th class="n">Pessoas</th>${cob}</tr>${fs.map(f => `<tr class="gr"><th colspan="8">${esc(f || 'Sem função indicada')}</th></tr>` + L.filter(([, p]) => (p.funcao || '') === f).map(([id, p]) => `<tr><th class="n">${esc(p.nome)}${p.tipo !== 'e' ? `<br><span class="sm muted">${TP[p.tipo]}</span>` : ''}</th>${D.map(d => cel(id, d)).join('')}</tr>`).join('')).join('') || '<tr><td colspan="8" class="muted">Ninguém registado. Acrescente em Equipa e regras.</td></tr>'}</tbody></table></div></section>
+  <section><h2>Alertas</h2><ul class="al">${al.length ? al.map(a => `<li class="${a.nv === 2 ? 'v' : ''}">${esc(a.tx)}</li>`).join('') : '<li>Sem alertas nesta semana.</li>'}</ul></section>`;
+}
+function vEscalaSala() {
   const D = ds(), c = cfg(), temAnt = E.week(E.add(V.seg, -7)).some(cheio), v = V.dia, js = [...E.week(E.add(V.seg, -7)), ...D];
   const cel = (id, d) => { const x = (get(d)?.as || {})[id] || ''; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...E.COD }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
-  const grupo = (t, tit) => { const l = visiveis(t, D); return `<tr class="gr"><th colspan="8">${tit}</th></tr>` + (l.length ? l.map(([id, p]) => `<tr><th class="n">${esc(p.nome)}</th>${D.map(d => cel(id, d)).join('')}</tr>`).join('') : '<tr><td colspan="8" class="muted">Ninguém registado. Acrescente em Equipa e regras.</td></tr>'); };
+  const grupo = (t, tit) => { const l = visiveis(t, D, 'sala'); return `<tr class="gr"><th colspan="8">${tit}</th></tr>` + (l.length ? l.map(([id, p]) => `<tr><th class="n">${esc(p.nome)}</th>${D.map(d => cel(id, d)).join('')}</tr>`).join('') : '<tr><td colspan="8" class="muted">Ninguém registado. Acrescente em Equipa e regras.</td></tr>'); };
   const cob = k => `<tr class="cb"><th class="n">${E.SH[k]}</th>` + D.map(d => { const y = dia(d), ok = cheio(d), n = y.nec[k], q = E.conta(y, S.staff)[k], r = q.a + q.d, m = n.a + n.d; return !n.e && !m && !q.e && !r ? '<td class="muted">sem turno</td>' : `<td><span class="${ok && q.e < n.e ? 'f' : ''}">${q.e} de ${n.e} garçons</span><br><span class="${ok && r < m ? 'f' : ''}">${r} de ${m} runners</span></td>`; }).join('') + '</tr>';
-  const al = alertas(D), J = E.justica(js, get, S.staff, c), vag = D.reduce((s, d) => { if (!cheio(d) || d < hoje()) return s; const y = get(d), q = E.conta(y, S.staff); return s + ['M', 'T', 'N'].reduce((a, k) => a + Math.max(0, y.nec[k].a + y.nec[k].d - q[k].a - q[k].d), 0); }, 0);
+  const al = alertas(D).filter(a => !Object.values(E.EQ).slice(1).some(n => a.tx.includes(n.toLowerCase())) && !Object.values(S.staff).some(p => eqDe(p) !== 'sala' && a.tx.startsWith(p.nome + ':'))), J = E.justica(js, get, S.staff, c), vag = D.reduce((s, d) => { if (!cheio(d) || d < hoje()) return s; const y = get(d), q = E.conta(y, S.staff); return s + ['M', 'T', 'N'].reduce((a, k) => a + Math.max(0, y.nec[k].a + y.nec[k].d - q[k].a - q[k].d), 0); }, 0);
   return `<section>${semana()}<div class="row" style="margin-top:10px"><button type="button" id="copiar" class="btn primary"${temAnt ? '' : ' disabled'}>Copiar semana anterior</button><button type="button" class="btn" id="propor">Propor escala justa</button><button type="button" class="btn" id="undo"${undo ? '' : ' disabled'}>Anular</button><span class="sm muted">Toque num dia para definir horas e número de pessoas.</span></div>
   ${v && D.includes(v) ? vDia(v, c) : ''}<div class="scroll" style="margin-top:12px" id="gs"><table id="g"><thead><tr><th class="n"></th>${D.map(d => { const y = dia(d); return `<th><button type="button" class="hd ${y.tipo}" data-dia="${d}" aria-pressed="${d === v}"><b>${E.dl(d)}</b><span>${E.ht(y.abre)} às ${E.ht(y.fecha)}</span><span>${esc(y.nome || (y.tipo === 'pico' ? 'Dia de pico' : 'Dia normal'))}</span></button></th>`; }).join('')}</tr></thead>
   <tbody>${['M', 'T', 'N'].map(cob).join('')}${grupo('e', 'Garçons efectivos')}${grupo('a', 'Runners eventuais com acordo')}${grupo('d', 'Runners contratados ao dia')}</tbody></table></div></section>
@@ -131,13 +149,13 @@ const pinta = (d, id, k) => {
 };
 const vazio = (d, id) => !(get(d)?.as || {})[id] && !(S.pres[d] || {})[id]?.e;
 function vMes() {
-  const D = diasMes(V.mes), h = hoje(), [y, m] = V.mes.split('-').map(Number), L = ['e', 'a', 'd'].flatMap(t => visiveis(t, D));
+  const D = diasMes(V.mes), h = hoje(), [y, m] = V.mes.split('-').map(Number), L = todos(V.eq, D);
   const cel = (id, d) => { const c = (get(d)?.as || {})[id] || '', x = (S.pres[d] || {})[id]?.e || '', v = (S.vendas[d] || {})[id], q = E.SH[c] && !x && d <= h; let cl = 'c' + c, t = c, r = '';
     if (x === 'F') { cl = 'cX'; t = 'FI'; } else if (x === 'J') { cl = 'cJ'; t = 'FJ'; } else if (!c && v) { cl = 'v'; t = v[0].slice(0, 2) + 'h<br>' + v[1].slice(0, 2) + 'h'; r = ', vendeu das ' + v[0] + ' às ' + v[1]; }
     return `<td><button type="button" id="m_${id}_${d}" class="${cl}${q ? ' q' : ''}" data-m="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, dia ${+d.slice(8)}${r}">${t}</button></td>`; };
   const R = E.mes(D.filter(d => d <= h), get, S.pres, S.staff, cfg()).filter(r => r.dias + r.faltas + r.just + r.folgas + r.ferias + r.aus + r.porConf).sort((a, b) => ordem([0, S.staff[a.id]], [0, S.staff[b.id]])), pc = R.reduce((s, r) => s + r.porConf, 0);
   return `<section><div class="sem"><button type="button" class="btn" data-mes="-1">Anterior</button><b>${E.MN[m - 1]} de ${y}</b><button type="button" class="btn" data-mes="1">Seguinte</button><button type="button" class="btn" id="undo"${undo ? '' : ' disabled'}>Anular</button></div>
-  <p style="margin-top:12px">Escolha um código e toque nos dias. Tocar no nome preenche os dias vazios dessa pessoa até hoje; tocar no dia preenche quem está vazio.</p>
+  ${chips(true)}<p style="margin-top:12px">Escolha um código e toque nos dias. Tocar no nome preenche os dias vazios dessa pessoa até hoje; tocar no dia preenche quem está vazio.</p>
   <div class="pal">${Object.entries(PIN).map(([k, [c, t]]) => `<button type="button" class="btn c${k}" data-pin="${k}" aria-pressed="${V.pin === k}">${c ? `<b>${c}</b>&nbsp;` : ''}${t}</button>`).join('')}</div>
   <div class="scroll" id="gs"><table id="m"><thead><tr><th class="n"></th>${D.map(d => `<th class="${E.pd(d).getDay() === 0 || E.nFer(d) ? 'do' : ''}"><button type="button" data-md="${d}" aria-label="Preencher dia ${+d.slice(8)}">${E.DN[E.pd(d).getDay()][0]}<br>${+d.slice(8)}</button></th>`).join('')}</tr></thead><tbody>${L.map(([id, p]) => `<tr><th class="n"><button type="button" data-mp="${id}">${esc(p.nome)}</button></th>${D.map(d => cel(id, d)).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="sm muted">As horas a azul mostram quando a pessoa vendeu no Loyverse nesse dia. São uma pista, não contam como presença. Contorno a pontilhado: turno marcado, presença por confirmar.</p></section>
@@ -145,7 +163,7 @@ function vMes() {
   ${pc ? `<p>${pc} ${pc === 1 ? 'turno ainda sem presença confirmada. Não conta nas horas.' : 'turnos ainda sem presença confirmada. Não contam nas horas.'}</p>` : ''}
   ${R.length ? `<div class="scroll"><table class="s-tb"><thead><tr>${CAB.map(x => `<th>${x[0]}</th>`).join('')}</tr></thead><tbody>${R.map(r => `<tr>${CAB.map(x => `<td>${esc(typeof r[x[1]] === 'number' ? n1(r[x[1]]) : r[x[1]])}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="sm muted">Até hoje. As horas usam a entrada e a saída registadas; sem elas, usam o horário do turno. Horas nocturnas: depois das 20h.</p>` : '<p class="muted">Ainda não há presenças neste mês.</p>'}</section>`;
 }
-const CAB = [['Nome', 'nome'], ['Dias', 'dias'], ['Horas', 'h'], ['Nocturnas', 'noite'], ['Atrasos', 'atrasos'], ['Faltas', 'faltas'], ['Justificadas', 'just'], ['Folgas', 'folgas'], ['Férias', 'ferias'], ['Domingos', 'dom'], ['Feriados', 'fer'], ['Por confirmar', 'porConf']];
+const CAB = [['Nome', 'nome'], ['Equipa', 'equipa'], ['Dias', 'dias'], ['Horas', 'h'], ['Nocturnas', 'noite'], ['Atrasos', 'atrasos'], ['Faltas', 'faltas'], ['Justificadas', 'just'], ['Folgas', 'folgas'], ['Férias', 'ferias'], ['Domingos', 'dom'], ['Feriados', 'fer'], ['Por confirmar', 'porConf']];
 function csv() {
   const D = diasMes(V.mes).filter(d => d <= hoje()), R = E.mes(D, get, S.pres, S.staff, cfg()).filter(r => r.dias + r.faltas + r.just + r.folgas + r.ferias + r.aus + r.porConf).sort((a, b) => ordem([0, S.staff[a.id]], [0, S.staff[b.id]]));
   const L = [['Presenças de ' + V.mes, 'até ' + D[D.length - 1]], [], [...CAB.map(x => x[0]), 'Tipo'], ...R.map(r => [...CAB.map(x => typeof r[x[1]] === 'number' ? n1(r[x[1]]) : r[x[1]]), TP[r.tipo]]), [], ['Pormenor'], ['Data', 'Nome', 'Turno', 'Estado', 'Entrada', 'Saída', 'Nota']];
@@ -154,7 +172,7 @@ function csv() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.map(l => l.map(seg).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'presencas_' + V.mes + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 // ---------- mensagens ----------
-const msgs = () => Object.entries(S.staff).sort(ordem).map(([id, p]) => ({ id, p, m: E.mensagem(p, id, ds(), get, hoje(), (S.avisos[V.seg] || {})[id]) })).filter(x => x.m);
+const msgs = () => Object.entries(S.staff).sort(ordem).map(([id, p]) => ({ id, p, m: E.mensagem(p, id, ds(), get, hoje(), (S.avisos[V.seg] || {})[id], cfg()) })).filter(x => x.m);
 const fone = t => { let n = String(t || '').replace(/\D/g, ''); if (n.startsWith('00')) n = n.slice(2); return n.length === 9 ? '258' + n : n.length >= 11 ? n : ''; };
 function vMsg() {
   const l = msgs(), f = l.filter(x => !x.m.igual), sem = f.filter(x => !fone(x.p.tel)).length;
@@ -169,13 +187,19 @@ function vAvisos() {
   <section><h2>Novo aviso</h2><p class="muted">O televisor actualiza em menos de um minuto. Não escreva dados pessoais nem assuntos internos: o ecrã está à vista.</p>${formAviso()}</section></div>
   ${b.length ? `<section><h2>Avisos anteriores</h2>${listaAvisos(b)}</section>` : ''}`;
 }
+const TU = { '': 'Sem turno habitual', M: 'Manhã', T: 'Tarde', N: 'Até ao fecho' };
 function vEquipa() {
-  const c = cfg(), r = (k, t) => `<label>${t}${inp('r_' + k, 'number', c[k], `min="0" max="200" data-r="${k}"`)}</label>`, n = V.dr;
-  const lin = ([id, p]) => `<div class="eq f"><input id="e_${id}_nome" maxlength="60" value="${esc(p.nome)}" data-e="${id}|nome" aria-label="Nome">${sel(`e_${id}_tipo`, TP, p.tipo, `data-e="${id}|tipo" aria-label="Tipo"`)}<input id="e_${id}_tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" value="${esc(p.tel)}" data-e="${id}|tel" aria-label="Telefone de ${esc(p.nome)}"><button type="button" class="btn" data-arq="${id}">${p.activo ? 'Arquivar' : 'Reactivar'}</button></div>`;
-  return `<section><h2>Acrescentar pessoa</h2><div class="eq f"><input id="x_nome" data-dr="nome" maxlength="60" placeholder="Nome" aria-label="Nome" value="${esc(n.nome)}">${sel('x_tipo', TP, n.tipo || 'd', 'data-dr="tipo" aria-label="Tipo"')}<input id="x_tel" data-dr="tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" aria-label="Telefone" value="${esc(n.tel)}"><button type="button" id="novo" class="btn primary">Acrescentar</button></div></section>
-  ${['e', 'a', 'd'].map(t => `<section><h2>${{ e: 'Garçons efectivos', a: 'Eventuais com acordo', d: 'Contratados ao dia' }[t]}</h2>${ppl(t).filter(x => x[1].activo).map(lin).join('') || '<p class="muted">Ninguém registado.</p>'}</section>`).join('')}
-  ${Object.values(S.staff).some(p => !p.activo) ? `<section><h2>Arquivados</h2>${Object.entries(S.staff).filter(x => !x[1].activo).map(lin).join('')}</section>` : ''}
-  <section class="f"><h2>Regras e mínimos</h2><p class="muted">Servem para os alertas. Os efectivos tiram pedidos; os eventuais são runners.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px;align-items:end">${r('picoG', 'Pico: garçons')}${r('picoR', 'Pico: runners')}${r('picoIni', 'Pico: das (hora)')}${r('picoFim', 'Pico: às (hora)')}${r('manhaG', 'Dia normal, até às 16h: garçons')}${r('manhaR', 'Dia normal, até às 16h: runners')}${r('tardeG', 'Dia normal, depois das 16h: garçons')}${r('tardeR', 'Dia normal, depois das 16h: runners')}${r('hSem', 'Horas por semana')}${r('descanso', 'Descanso entre turnos (h)')}${r('maxSeg', 'Dias seguidos, no máximo')}${r('pausa', 'Pausa de refeição (h)')}${r('pausaDe', 'Descontar pausa em turnos a partir de (h)')}</div></section>
+  const c = cfg(), r = (k, t) => `<label>${t}${inp('r_' + k, 'number', c[k], `min="0" max="200" data-r="${k}"`)}</label>`, n = V.dr, q = V.eq === 'todos' ? 'sala' : V.eq, sala = q === 'sala';
+  const lin = ([id, p]) => `<div class="eq f"><input id="e_${id}_nome" maxlength="60" value="${esc(p.nome)}" data-e="${id}|nome" aria-label="Nome">${sala ? '' : `<input id="e_${id}_funcao" maxlength="40" placeholder="Função" value="${esc(p.funcao)}" data-e="${id}|funcao" aria-label="Função de ${esc(p.nome)}">`}${sel(`e_${id}_tipo`, TP, p.tipo, `data-e="${id}|tipo" aria-label="Tipo"`)}${sel(`e_${id}_equipa`, E.EQ, eqDe(p), `data-e="${id}|equipa" aria-label="Equipa de ${esc(p.nome)}"`)}${sala ? '' : sel(`e_${id}_turno`, TU, p.turno || '', `data-e="${id}|turno" aria-label="Turno habitual de ${esc(p.nome)}"`)}<label class="sm">Horário próprio, entrada${inp(`e_${id}_hi`, 'time', p.hi || '', `data-e="${id}|hi"`)}</label><label class="sm">Saída (vazio: até ao fecho)${inp(`e_${id}_hf`, 'time', p.hf || '', `data-e="${id}|hf"`)}</label><input id="e_${id}_tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" value="${esc(p.tel)}" data-e="${id}|tel" aria-label="Telefone de ${esc(p.nome)}"><button type="button" class="btn" data-arq="${id}">${p.activo ? 'Arquivar' : 'Reactivar'}</button></div>`;
+  const tq = E.teq(c, q), rq = (k, t, tp) => `<label>${t}${inp('q_' + k, tp, tq[k], `${tp === 'number' ? 'min="0" max="60" ' : ''}data-q="${q}|${k}"`)}</label>`;
+  const tit = sala ? { e: 'Garçons efectivos', a: 'Eventuais com acordo (runners)', d: 'Contratados ao dia' } : { e: 'Efectivos', a: 'Eventuais com acordo', d: 'Contratados ao dia' };
+  return `<section>${chips()}<h2 style="margin-top:14px">Acrescentar pessoa: ${esc(E.EQ[q])}</h2><div class="eq f"><input id="x_nome" data-dr="nome" maxlength="60" placeholder="Nome" aria-label="Nome" value="${esc(n.nome)}">${sala ? '' : `<input id="x_funcao" data-dr="funcao" maxlength="40" placeholder="Função (por exemplo, Copeiro)" aria-label="Função" value="${esc(n.funcao)}">`}${sel('x_tipo', TP, n.tipo || 'd', 'data-dr="tipo" aria-label="Tipo"')}<input id="x_tel" data-dr="tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" aria-label="Telefone" value="${esc(n.tel)}"><button type="button" id="novo" class="btn primary">Acrescentar</button></div>
+  <p class="sm muted" style="margin-top:8px">O horário próprio só se preenche para quem entra ou sai fora das horas da equipa (por exemplo, das 18h até ao fecho).${sala ? '' : ' O turno habitual serve para o botão "Preencher com o turno habitual" na escala.'}</p></section>
+  ${['e', 'a', 'd'].map(t => `<section><h2>${tit[t]}</h2>${ppl(t, q).filter(x => x[1].activo).map(lin).join('') || '<p class="muted">Ninguém registado.</p>'}</section>`).join('')}
+  ${Object.entries(S.staff).some(([, p]) => !p.activo && naEq(p, q)) ? `<section><h2>Arquivados</h2>${Object.entries(S.staff).filter(x => !x[1].activo && naEq(x[1], q)).map(lin).join('')}</section>` : ''}
+  ${sala ? `<section class="f"><h2>Regras e mínimos da sala</h2><p class="muted">Servem para os alertas. Os efectivos tiram pedidos; os eventuais são runners.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px;align-items:end">${r('picoG', 'Pico: garçons')}${r('picoR', 'Pico: runners')}${r('picoIni', 'Pico: das (hora)')}${r('picoFim', 'Pico: às (hora)')}${r('manhaG', 'Dia normal, até às 16h: garçons')}${r('manhaR', 'Dia normal, até às 16h: runners')}${r('tardeG', 'Dia normal, depois das 16h: garçons')}${r('tardeR', 'Dia normal, depois das 16h: runners')}</div></section>`
+    : `<section class="f"><h2>Horas e mínimos: ${esc(E.EQ[q])}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:10px;align-items:end">${rq('Mi', 'Manhã: entrada', 'time')}${rq('Mf', 'Manhã: saída', 'time')}${rq('Ti', 'Tarde: entrada', 'time')}${rq('Tf', 'Tarde: saída', 'time')}${rq('mM', 'Mínimo de pessoas de manhã', 'number')}${rq('mT', 'Mínimo de pessoas à tarde', 'number')}</div></section>`}
+  <section class="f"><h2>Regras para todos</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px;align-items:end">${r('hSem', 'Horas por semana')}${r('descanso', 'Descanso entre turnos (h)')}${r('maxSeg', 'Dias seguidos, no máximo')}${r('pausa', 'Pausa de refeição (h)')}${r('pausaDe', 'Descontar pausa em turnos a partir de (h)')}</div></section>
   ${S.equipa ? `<section><h2>Quem gere esta página</h2><p class="muted">Só a gerência vê esta lista. Os gerentes entram sempre.</p><div class="row" style="margin-top:10px">${S.equipa.map(x => `<button type="button" class="btn${x.sempre || x.supervisao ? ' sea' : ''}" ${x.sempre ? 'disabled' : `data-ger="${x.id}" aria-pressed="${x.supervisao}"`} ${x.sempre || x.supervisao ? 'style="color:#fff"' : ''}>${esc(x.nome)}</button>`).join('')}</div></section>` : ''}`;
 }
 const PG = { hoje: vHoje, escala: vEscala, presencas: vPres, mes: vMes, mensagens: vMsg, avisos: vAvisos, equipa: vEquipa };
@@ -200,8 +224,17 @@ function trocaSemana(novos) { // novos: {data: dia completo}
   const antes = mudaTurnos(l, dias); undo = { l: antes.map(({ data, pessoa, codigo }) => ({ data, pessoa, codigo })), dias: old }; render(true);
 }
 function fazCopia() {
-  const o = {}, h = hoje(); ds().forEach(d => { if (d >= h) { o[d] = E.copiar(get(E.add(d, -7)), d, S.staff); const a = dia(d); if (a.nome && !o[d].nome) o[d].nome = a.nome; } });
+  const q = V.eq === 'todos' ? 'sala' : V.eq, o = {}, h = hoje();
+  ds().forEach(d => { if (d < h) return; const a = dia(d), n = E.copiar(get(E.add(d, -7)), d, S.staff, q), fora = Object.fromEntries(Object.entries(a.as || {}).filter(([i]) => !S.staff[i] || eqDe(S.staff[i]) !== q));
+    o[d] = q === 'sala' ? { ...n, as: { ...fora, ...n.as } } : { ...structuredClone(a), as: { ...fora, ...n.as } }; if (a.nome && !o[d].nome) o[d].nome = a.nome; });
   if (!Object.keys(o).length) return toast('Esta semana já passou.'); trocaSemana(o); toast('Semana copiada. Veja os alertas e ajuste.');
+}
+function fazPropostaEq() {
+  const h = hoje(), l = [...E.week(E.add(V.seg, -7)).map(d => ({ date: d, day: dia(d), livre: false })), ...ds().map(d => ({ date: d, day: dia(d), livre: d >= h && !Object.values(S.pres[d] || {}).some(x => x.e) }))];
+  if (!l.some(x => x.livre)) return toast('Esta semana já passou.');
+  const r = E.proporEq(l, S.staff, V.eq, Date.now() % 1e6), o = {}; for (const d in r) { const y = structuredClone(dia(d)); y.as = { ...y.as, ...r[d] }; o[d] = y; }
+  if (!Object.values(r).some(x => Object.keys(x).length)) return toast('Ninguém desta equipa tem turno habitual. Indique-o em Equipa e regras.');
+  trocaSemana(o); toast('Turnos habituais preenchidos, com uma folga por semana. Ajuste o que for preciso.');
 }
 async function fazProposta() {
   const h = hoje(), l = [...E.week(E.add(V.seg, -7)).map(d => ({ date: d, day: dia(d), livre: false })), ...ds().map(d => ({ date: d, day: dia(d), livre: d >= h && !Object.values(S.pres[d] || {}).some(x => x.e) }))];
@@ -223,6 +256,8 @@ document.addEventListener('click', async e => {
   else if (x.mes) { const [y, m] = V.mes.split('-').map(Number); V.mes = E.fd(new Date(y, m - 1 + +x.mes, 1)).slice(0, 7); undo = null; $('app').innerHTML = ''; render(true); garante(); }
   else if (x.dia) { V.dia = V.dia === x.dia ? '' : x.dia; render(true); }
   else if (b.id === 'copiar') temTurnos() ? pergunta('Substituir esta semana?', 'A escala da semana anterior substitui os turnos de hoje em diante. Pode anular logo a seguir.', 'Copiar', fazCopia) : fazCopia();
+  else if ('eq' in x) { V.eq = x.eq; V.dia = ''; undo = null; if ($('gs')) $('app').innerHTML = ''; render(true); }
+  else if (b.id === 'proporEq') { const tem = ds().some(d => d >= hoje() && Object.entries(get(d)?.as || {}).some(([i, c]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && c)); tem ? pergunta('Substituir os turnos desta equipa?', 'Quem tem turno habitual fica nesse turno, com uma folga por semana, de hoje em diante. Férias e ausências ficam como estão. Pode anular logo a seguir.', 'Preencher', fazPropostaEq) : fazPropostaEq(); }
   else if (b.id === 'propor') temTurnos() ? pergunta('Substituir os turnos dos efectivos?', 'O sistema refaz os turnos de hoje em diante, com uma folga por semana e fechos repartidos. Férias, ausências e dias com presenças ficam como estão.', 'Propor', fazProposta) : fazProposta();
   else if (b.id === 'undo' && undo) { const u = undo; undo = null; mudaTurnos(u.l, u.dias); toast('Anulado.'); }
   else if (x.pd) { V.pd = x.pd; render(true); }
@@ -232,7 +267,7 @@ document.addEventListener('click', async e => {
   else if (x.m) { const [id, d] = x.m.split('|'); if (d > hoje() && (V.pin === 'X')) return toast('Este dia ainda não chegou.'); undo = { l: mudaTurnos([pinta(d, id, V.pin)]) }; render(true); }
   else if (x.md || x.mp) {
     if (!V.pin) return toast('Para limpar, toque dia a dia.');
-    const l = x.md ? ['e', 'a', 'd'].flatMap(t => visiveis(t, diasMes(V.mes))).map(([id]) => [x.md, id]) : diasMes(V.mes).map(d => [d, x.mp]), f = l.filter(([d, id]) => d <= hoje() && vazio(d, id));
+    const l = x.md ? todos(V.eq, diasMes(V.mes)).map(([id]) => [x.md, id]) : diasMes(V.mes).map(d => [d, x.mp]), f = l.filter(([d, id]) => d <= hoje() && vazio(d, id));
     if (!f.length) return toast('Não há dias vazios até hoje.');
     const faz = () => { undo = { l: mudaTurnos(f.map(([d, id]) => pinta(d, id, V.pin))) }; render(true); toast(f.length + (f.length === 1 ? ' dia preenchido.' : ' dias preenchidos.')); };
     f.length > 5 ? pergunta('Preencher ' + f.length + ' dias vazios?', `Ficam com o código ${PIN[V.pin][1]}. Pode anular logo a seguir.`, 'Preencher', faz) : faz();
@@ -241,12 +276,13 @@ document.addEventListener('click', async e => {
   else if (x.wa) setTimeout(() => guardaAviso(x.wa), 300);
   else if (x.ok) guardaAviso(x.ok);
   else if (x.cp) copia(msgs().find(y => y.id === x.cp).m.tx);
-  else if (b.id === 'grupo') { const D = ds().filter(d => d >= hoje() && cheio(d)); if (!D.length) return toast('Sem dias por comunicar.'); copia(D.map(d => { const y = get(d); return `*${E.dl(d)}*\n` + ['M', 'T', 'N'].map(k => { const n = Object.entries(y.as).filter(([i, c]) => c === k && S.staff[i]).map(([i]) => S.staff[i].nome); return n.length ? `${E.SH[k]} (${E.linha(y, k)}): ${n.join(', ')}` : ''; }).filter(Boolean).join('\n'); }).join('\n\n')); }
+  else if (b.id === 'grupo') { const D = ds().filter(d => d >= hoje() && cheio(d)); if (!D.length) return toast('Sem dias por comunicar.'); copia(D.map(d => { const y = get(d); return `*${E.dl(d)}*\n` + Object.keys(E.EQ).map(q => { const l = ['M', 'T', 'N'].map(k => { const n = Object.entries(y.as).filter(([i, c]) => c === k && S.staff[i] && eqDe(S.staff[i]) === q).map(([i]) => S.staff[i].nome); return n.length ? `${E.SH[k]} (${E.linha(y, k, { equipa: q }, cfg())}): ${n.join(', ')}` : ''; }).filter(Boolean); return l.length ? `_${E.EQ[q]}_\n` + l.join('\n') : ''; }).filter(Boolean).join('\n'); }).join('\n\n')); }
   else if (b.id === 'avgrupo') copia(Object.keys(TA).map(t => { const l = S.notas.filter(a => vivo(a) && a.tipo === t); return l.length ? `*${TA[t]}*\n` + l.map(a => a.titulo + (a.texto ? ': ' + a.texto : '')).join('\n') : ''; }).filter(Boolean).join('\n\n'));
   else if (b.id === 'a_go') novoAviso();
   else if (x.av) { const a = S.notas.find(n => n.id === x.av); if (!a || a.id === 'prov') return; if (vivo(a)) { a.activo = false; grava({ avisos: [{ id: a.id, activo: false }] }); } else { a.activo = true; a.fim = fimDe({}); grava({ avisos: [{ id: a.id, activo: true, fim: a.fim }] }); } render(true); }
   else if (x.arq) mudaPessoa(x.arq, { activo: !S.staff[x.arq].activo });
-  else if (b.id === 'novo') { const n = (V.dr.nome || '').trim(); if (n.length < 2) return toast('Escreva o nome.'); if (Object.values(S.staff).some(p => p.nome.toLowerCase() === n.toLowerCase() && p.activo)) return toast('Já existe uma pessoa com esse nome.'); const t = V.dr.tipo || 'd', tel = V.dr.tel || ''; V.dr = { tipo: t }; mudaPessoa('p' + Date.now().toString(36), { nome: n, tipo: t, tel }); }
+  else if (b.id === 'novo') { const n = (V.dr.nome || '').trim(); if (n.length < 2) return toast('Escreva o nome.'); if (Object.values(S.staff).some(p => p.nome.toLowerCase() === n.toLowerCase() && p.activo)) return toast('Já existe uma pessoa com esse nome.'); const t = V.dr.tipo || 'd', tel = V.dr.tel || '', q = V.eq === 'todos' ? 'sala' : V.eq, f = (V.dr.funcao || '').trim(); V.dr = { tipo: t };
+    mudaPessoa('p' + Date.now().toString(36), { nome: n, tipo: t, tel, equipa: q, funcao: f, turno: '', hi: '', hf: '', ordem: { sala: 50, caixa: 150, cozinha: 250, bar: 350, limpeza: 450 }[q] + Object.keys(S.staff).length }); }
   else if (x.ger) { const p = S.equipa.find(q => q.id === x.ger), v = !p.supervisao; const { error } = await sb.rpc('sup_acesso', { p_staff: p.id, p_pode: v }); if (error) return toast('Não foi possível alterar.'); p.supervisao = v; render(true); toast(p.nome + (v ? ' passa a gerir esta página.' : ' deixa de gerir esta página.')); }
 });
 document.addEventListener('input', e => { const x = e.target.dataset; if (x.dr) V.dr[x.dr] = e.target.value; if (x.ar && e.target.tagName === 'INPUT') V.ar[x.ar] = e.target.value; });
@@ -259,6 +295,7 @@ document.addEventListener('change', e => {
   else if (x.pt) { const [d, id, k] = x.pt.split('|'); mudaTurnos([{ data: d, pessoa: id, [k]: v }]); }
   else if (x.e) { const [id, k] = x.e.split('|'); if (k === 'nome' && v.trim().length < 2) return render(true); mudaPessoa(id, { [k]: v.trim() }); }
   else if (x.ar && t.tagName === 'SELECT') { V.ar[x.ar] = v; render(true); }
+  else if (x.q) { const [q, k] = x.q.split('|'); if (v === '') return render(true); const eq = structuredClone(S.regras.eq || {}); eq[q] = { ...E.teq(cfg(), q), ...(eq[q] || {}), [k]: /^m/.test(k) ? Math.max(0, Math.round(+v) || 0) : v }; S.regras = { ...S.regras, eq }; render(true); grava({ regras: { eq } }); }
   else if (x.r && v !== '' && +v >= 0) { S.regras = { ...S.regras, [x.r]: +v }; render(true); grava({ regras: { [x.r]: +v } }); }
 });
 

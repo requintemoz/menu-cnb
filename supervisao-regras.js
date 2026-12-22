@@ -5,6 +5,12 @@ const Eng = (() => {
   const FER = { '01-01': 'Ano Novo', '02-03': 'Heróis Moçambicanos', '04-07': 'Mulher Moçambicana', '05-01': 'Dia do Trabalhador', '06-25': 'Independência', '09-07': 'Dia da Vitória', '09-25': 'Forças Armadas', '10-04': 'Paz e Reconciliação', '12-25': 'Dia da Família', '12-24': 'Véspera de Natal', '12-31': 'Fim do Ano' };
   const SH = { M: 'Manhã', T: 'Tarde', N: 'Fecho' };
   const COD = { M: 'Manhã', T: 'Tarde', N: 'Fecho', F: 'Folga', FE: 'Férias', A: 'Ausente' };
+  // equipas: a sala (garçons e runners) tem horas por dia; as outras têm horas fixas por turno, definidas nas regras
+  const EQ = { sala: 'Sala', caixa: 'Caixas e supervisoras', cozinha: 'Cozinha', bar: 'Bar', limpeza: 'Limpeza' };
+  const DEQ = { caixa: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 2, mT: 2 }, cozinha: { Mi: '07:00', Mf: '15:00', Ti: '15:00', Tf: '23:00', mM: 6, mT: 6 },
+    bar: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 1, mT: 1 }, limpeza: { Mi: '06:00', Mf: '14:00', Ti: '14:00', Tf: '22:00', mM: 1, mT: 1 } };
+  const eqDe = p => (p && EQ[p.equipa]) ? p.equipa : 'sala';
+  const teq = (cfg, e) => ({ ...DEQ[e], ...((cfg && cfg.eq) || {})[e] });
   const CFG = { pausa: 1, pausaDe: 9, descanso: 12, maxSeg: 6, hSem: 48, picoIni: 12, picoFim: 19, picoG: 4, picoR: 4, manhaG: 2, manhaR: 2, tardeG: 3, tardeR: 2 };
 
   const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -24,17 +30,19 @@ const Eng = (() => {
     ? { M: { e: 4, a: 1, d: 3 }, T: { e: 3, a: 1, d: 2 }, N: { e: 2, a: 1, d: 0 } }
     : { M: { e: 3, a: 1, d: 1 }, T: { e: 0, a: 0, d: 0 }, N: { e: 4, a: 1, d: 1 } };
 
-  // inicio e fim em minutos desde as 0h do dia
-  function span(day, c) {
-    let a, b;
-    if (c === 'M') { a = hm(day.abre); b = hm(day.h.Mf); }
+  // inicio e fim em minutos desde as 0h do dia. Com a pessoa (p) e as regras (cfg): horas da equipa e horário próprio.
+  function span(day, c, p, cfg) {
+    let a, b; const e = eqDe(p);
+    if (!SH[c]) return null;
+    if (e !== 'sala') { const q = teq(cfg, e); if (c === 'M') { a = hm(q.Mi); b = hm(q.Mf); } else { a = hm(q.Ti); b = hm(c === 'N' ? day.fecha : q.Tf); } }
+    else if (c === 'M') { a = hm(day.abre); b = hm(day.h.Mf); }
     else if (c === 'T') { a = hm(day.h.Ti); b = hm(day.h.Tf); }
-    else if (c === 'N') { a = hm(day.h.Ni); b = hm(day.fecha); }
-    else return null;
+    else { a = hm(day.h.Ni); b = hm(day.fecha); }
+    if (p && p.hi) { a = hm(p.hi); b = p.hf ? hm(p.hf) : hm(day.fecha); } else if (p && p.hf) b = hm(p.hf);
     if (b <= a) b += 1440;
     return [a, b];
   }
-  function horas(day, c, cfg) { const s = span(day, c); if (!s) return 0; const h = (s[1] - s[0]) / 60; return h >= cfg.pausaDe ? h - cfg.pausa : h; }
+  function horas(day, c, cfg, p) { const s = span(day, c, p, cfg); if (!s) return 0; const h = (s[1] - s[0]) / 60; return h >= cfg.pausaDe ? h - cfg.pausa : h; }
   const grupo = p => p.tipo === 'e' ? 'G' : 'R';
 
   function minimo(day, min, cfg) {
@@ -45,7 +53,7 @@ const Eng = (() => {
   // pessoas presentes por meia hora
   function cobertura(day, staff, cfg) {
     const a = hm(day.abre); let b = hm(day.fecha); if (b <= a) b += 1440;
-    const out = [], ppl = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && span(day, c)).map(([id, c]) => [grupo(staff[id]), span(day, c)]);
+    const out = [], ppl = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDe(staff[id]) === 'sala' && span(day, c)).map(([id, c]) => [grupo(staff[id]), span(day, c, staff[id], cfg)]);
     for (let t = a; t < b; t += 30) { const r = { t, G: 0, R: 0, min: minimo(day, t, cfg) }; ppl.forEach(([g, s]) => { if (s[0] <= t && s[1] > t) r[g]++; }); out.push(r); }
     return out;
   }
@@ -61,7 +69,7 @@ const Eng = (() => {
   }
   const conta = (day, staff) => {
     const o = { M: { e: 0, a: 0, d: 0 }, T: { e: 0, a: 0, d: 0 }, N: { e: 0, a: 0, d: 0 } };
-    Object.entries(day.as || {}).forEach(([id, c]) => { if (o[c] && staff[id]) o[c][staff[id].tipo]++; });
+    Object.entries(day.as || {}).forEach(([id, c]) => { if (o[c] && staff[id] && eqDe(staff[id]) === 'sala') o[c][staff[id].tipo]++; });
     return o;
   };
 
@@ -70,6 +78,14 @@ const Eng = (() => {
     const out = [];
     ds.forEach(d => {
       const day = get(d); if (!day || !Object.values(day.as || {}).some(c => SH[c])) return;
+      // outras equipas: mínimo de pessoas por turno, só quando a equipa já tem turnos marcados nesse dia
+      Object.keys(DEQ).forEach(e => {
+        const l = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDe(staff[id]) === e && SH[c]); if (!l.length) return;
+        const q = teq(cfg, e), m = l.filter(x => x[1] === 'M').length, t = l.length - m;
+        if (m < q.mM) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${m} de manhã (mínimo ${q.mM}).` });
+        if (t < q.mT) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${t} à tarde (mínimo ${q.mT}).` });
+      });
+      if (!Object.entries(day.as || {}).some(([id, c]) => staff[id] && eqDe(staff[id]) === 'sala' && SH[c])) return;
       for (const [g, n] of [['G', 'garçons'], ['R', 'runners']]) {
         const f = falhas(day, staff, cfg, g);
         if (f.length && g === 'R') { const x = Math.max(...f.map(s => s.m - s.n)); out.push({ nv: 1, d, tx: `${dl(d)}: ${x === 1 ? 'falta 1 runner' : 'faltam até ' + x + ' runners'} entre as ${hh(f[0].a)} e as ${hh(f[f.length - 1].b)}. Contratar ao dia ou chamar eventuais.` }); }
@@ -81,10 +97,10 @@ const Eng = (() => {
       if (!cs.some(c => SH[c])) return;
       ds.forEach((d, i) => {
         const c = cs[i], pv = get(add(d, -1)), pc = pv && (pv.as || {})[id];
-        if (SH[c] && SH[pc]) { const r = (span(get(d), c)[0] + 1440 - span(pv, pc)[1]) / 60; if (r < cfg.descanso) out.push({ nv: 2, d, tx: `${p.nome}: só ${String(Math.round(r * 10) / 10).replace('.', ',')} h de descanso antes de ${dl(d)} (mínimo ${cfg.descanso} h).` }); }
+        if (SH[c] && SH[pc]) { const r = (span(get(d), c, p, cfg)[0] + 1440 - span(pv, pc, p, cfg)[1]) / 60; if (r < cfg.descanso) out.push({ nv: 2, d, tx: `${p.nome}: só ${String(Math.round(r * 10) / 10).replace('.', ',')} h de descanso antes de ${dl(d)} (mínimo ${cfg.descanso} h).` }); }
       });
       if (p.tipo !== 'e') return;
-      const h = cs.reduce((s, c, i) => s + (SH[c] ? horas(get(ds[i]), c, cfg) : 0), 0);
+      const h = cs.reduce((s, c, i) => s + (SH[c] ? horas(get(ds[i]), c, cfg, p) : 0), 0);
       if (h > cfg.hSem) out.push({ nv: 2, tx: `${p.nome}: ${String(h).replace('.', ',')} h na semana (máximo ${cfg.hSem} h).` });
       if (cs.every(c => c) && cs.every(c => SH[c])) out.push({ nv: 2, tx: `${p.nome}: semana sem folga.` });
       let run = 0; for (let k = 1; k <= cfg.maxSeg + 1; k++) { if (SH[(get(add(ds[0], -k))?.as || {})[id]]) run++; else break; }
@@ -94,9 +110,9 @@ const Eng = (() => {
   }
 
   function justica(ds, get, staff, cfg) {
-    return Object.entries(staff).filter(([, p]) => p.tipo === 'e' && p.activo !== false).map(([id, p]) => {
+    return Object.entries(staff).filter(([, p]) => p.tipo === 'e' && p.activo !== false && eqDe(p) === 'sala').map(([id, p]) => {
       const r = { id, nome: p.nome, h: 0, M: 0, T: 0, N: 0, F: 0, pico: 0 };
-      ds.forEach(d => { const day = get(d), c = day && (day.as || {})[id]; if (!c) return; if (SH[c]) { r[c]++; r.h += horas(day, c, cfg); if (day.tipo === 'pico') r.pico++; } else if (c === 'F') r.F++; });
+      ds.forEach(d => { const day = get(d), c = day && (day.as || {})[id]; if (!c) return; if (SH[c]) { r[c]++; r.h += horas(day, c, cfg, p); if (day.tipo === 'pico') r.pico++; } else if (c === 'F') r.F++; });
       return r;
     });
   }
@@ -104,7 +120,7 @@ const Eng = (() => {
   // Proposta justa para os garçons efectivos. days: lista ordenada {date, day, livre}
   function propor(days, staff, cfg, seed = 7, its = 160000) {
     let s = seed >>> 0; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const ids = Object.keys(staff).filter(i => staff[i].tipo === 'e' && staff[i].activo !== false).sort();
+    const ids = Object.keys(staff).filter(i => staff[i].tipo === 'e' && staff[i].activo !== false && eqDe(staff[i]) === 'sala').sort();
     const D = days.length, P = ids.length; if (!P) return {};
     const sp = days.map(x => ({ M: span(x.day, 'M'), T: span(x.day, 'T'), N: span(x.day, 'N') }));
     const hr = days.map(x => ({ M: horas(x.day, 'M', cfg), T: horas(x.day, 'T', cfg), N: horas(x.day, 'N', cfg) }));
@@ -148,32 +164,55 @@ const Eng = (() => {
     return out;
   }
 
+  // Proposta para as outras equipas: cada pessoa fica no seu turno habitual, com uma folga por semana,
+  // de preferência num dia normal e no dia em que menos colegas do mesmo turno folgam. Quem não tem turno habitual não muda.
+  function proporEq(days, staff, eq, seed = 7) {
+    let s = seed >>> 0; const rnd = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
+    const ids = Object.keys(staff).filter(i => eqDe(staff[i]) === eq && staff[i].activo !== false && staff[i].tipo !== 'd' && SH[staff[i].turno]).sort((a, b) => rnd() - .5);
+    const out = {}, livres = days.filter(x => x.livre); livres.forEach(x => out[x.date] = {});
+    const wks = [...new Set(livres.map(x => monday(x.date)))], folgas = {};
+    wks.forEach(w => {
+      const ds = livres.filter(x => monday(x.date) === w);
+      ids.forEach(id => {
+        const t = staff[id].turno, fixo = x => ['FE', 'A'].includes((x.day.as || {})[id]);
+        const jaTem = days.some(x => monday(x.date) === w && !x.livre && ['F', 'FE'].includes((x.day.as || {})[id]));
+        let f = null;
+        if (!jaTem && ds.length >= 3) {
+          const c = ds.filter(x => !fixo(x)).map(x => ({ x, k: (x.day.tipo === 'pico' ? 100 : 0) + ((folgas[x.date] || {})[t] || 0) * 10 + rnd() }));
+          c.sort((a, b) => a.k - b.k); if (c.length) { f = c[0].x.date; ((folgas[f] ||= {})[t] = ((folgas[f] || {})[t] || 0) + 1); }
+        }
+        ds.forEach(x => { if (fixo(x)) return; out[x.date][id] = x.date === f ? 'F' : t; });
+      });
+    });
+    return out;
+  }
+
   // Semana anterior copiada para o mesmo dia da semana. O tipo do dia vem do calendario novo.
-  function copiar(ant, date, staff) {
+  function copiar(ant, date, staff, eq) {
     const n = novoDia(date); if (!ant) return n;
     if (ant.tipo === n.tipo) { n.nec = structuredClone(ant.nec); n.h = structuredClone(ant.h); n.abre = ant.abre; n.fecha = ant.fecha; }
-    Object.entries(ant.as || {}).forEach(([id, c]) => { if (!staff[id] || staff[id].activo === false || staff[id].tipo === 'd' || c === 'A') return; n.as[id] = c === 'T' && n.tipo === 'normal' ? 'N' : c; });
+    Object.entries(ant.as || {}).forEach(([id, c]) => { if (!staff[id] || staff[id].activo === false || staff[id].tipo === 'd' || c === 'A' || (eq && eqDe(staff[id]) !== eq)) return; n.as[id] = c === 'T' && n.tipo === 'normal' && eqDe(staff[id]) === 'sala' ? 'N' : c; });
     return n;
   }
 
   const nFer = d => { const n = FER[d.slice(5)]; return !!n && !['12-24', '12-31'].includes(d.slice(5)); };
   // horas reais: desconta a pausa quando o turno previsto a inclui
-  function reais(day, c, i, o, cfg) {
-    if (!i || !o) return null; let a = hm(i), b = hm(o); if (b <= a) b += 1440; const h = (b - a) / 60, s = span(day, c);
+  function reais(day, c, i, o, cfg, p) {
+    if (!i || !o) return null; let a = hm(i), b = hm(o); if (b <= a) b += 1440; const h = (b - a) / 60, s = span(day, c, p, cfg);
     const comPausa = (s && (s[1] - s[0]) / 60 >= cfg.pausaDe && h > 5) || h >= cfg.pausaDe; return comPausa ? h - cfg.pausa : h;
   }
   const noite = (a, b) => Math.max(0, Math.min(b, 1920) - Math.max(a, 1200)) / 60;
   // resumo por pessoa para a folha de salários. Só contam horas de presenças registadas.
   function mes(ds, get, pres, staff, cfg) {
     return Object.entries(staff).map(([id, p]) => {
-      const r = { id, nome: p.nome, tipo: p.tipo, dias: 0, atrasos: 0, faltas: 0, just: 0, folgas: 0, ferias: 0, aus: 0, h: 0, noite: 0, dom: 0, fer: 0, porConf: 0 };
+      const r = { id, nome: p.nome, tipo: p.tipo, equipa: EQ[eqDe(p)], funcao: p.funcao || '', dias: 0, atrasos: 0, faltas: 0, just: 0, folgas: 0, ferias: 0, aus: 0, h: 0, noite: 0, dom: 0, fer: 0, porConf: 0 };
       ds.forEach(d => {
         const day = get(d) || novoDia(d), c = (day.as || {})[id] || '', x = (pres[d] || {})[id] || {};
         if (c === 'F') r.folgas++; else if (c === 'FE') r.ferias++; else if (c === 'A' && !x.e) r.aus++;
         if (x.e === 'F') r.faltas++; else if (x.e === 'J') r.just++;
         else if (x.e === 'P' || x.e === 'AT') {
           r.dias++; if (x.e === 'AT') r.atrasos++; if (pd(d).getDay() === 0) r.dom++; if (nFer(d)) r.fer++;
-          const re = reais(day, c, x.i, x.o, cfg), s = span(day, c); r.h += re === null ? horas(day, c, cfg) : re;
+          const re = reais(day, c, x.i, x.o, cfg, p), s = span(day, c, p, cfg); r.h += re === null ? horas(day, c, cfg, p) : re;
           if (re !== null) { let a = hm(x.i), b = hm(x.o); if (b <= a) b += 1440; r.noite += noite(a, b); } else if (s) r.noite += noite(s[0], s[1]);
         } else if (SH[c]) r.porConf++;
       });
@@ -181,15 +220,15 @@ const Eng = (() => {
     });
   }
 
-  const linha = (day, c) => !day || !c ? '' : c === 'M' ? `${ht(day.abre)} às ${ht(day.h.Mf)}` : c === 'T' ? `${ht(day.h.Ti)} às ${ht(day.h.Tf)}` : c === 'N' ? `${ht(day.h.Ni)} até ao fecho (previsto ${ht(day.fecha)})` : { F: 'folga', FE: 'férias', A: 'ausência' }[c];
-  function mensagem(p, id, ds, get, hoje, aviso) {
-    const dd = {}; ds.filter(d => d >= hoje).forEach(d => dd[d] = linha(get(d), (get(d)?.as || {})[id]));
+  const linha = (day, c, p, cfg) => !day || !c ? '' : SH[c] && (eqDe(p) !== 'sala' || (p && (p.hi || p.hf))) ? (s => p && p.hi && !p.hf ? `${hh(s[0])} até ao fecho (previsto ${ht(day.fecha)})` : `${hh(s[0])} às ${hh(s[1])}`)(span(day, c, p, cfg)) : c === 'M' ? `${ht(day.abre)} às ${ht(day.h.Mf)}` : c === 'T' ? `${ht(day.h.Ti)} às ${ht(day.h.Tf)}` : c === 'N' ? `${ht(day.h.Ni)} até ao fecho (previsto ${ht(day.fecha)})` : { F: 'folga', FE: 'férias', A: 'ausência' }[c];
+  function mensagem(p, id, ds, get, hoje, aviso, cfg) {
+    const dd = {}; ds.filter(d => d >= hoje).forEach(d => dd[d] = linha(get(d), (get(d)?.as || {})[id], p, cfg));
     const tem = Object.keys(dd).filter(d => dd[d]), ja = aviso && aviso.d;
     if (!ja) { if (!tem.length) return null; const a = tem[0], b = tem[tem.length - 1]; return { novo: true, dd, tx: `Olá, ${p.nome}. A sua escala no Requinte, de ${pd(a).getDate()}${pd(a).getMonth() === pd(b).getMonth() ? '' : ' de ' + MN[pd(a).getMonth()]} a ${pd(b).getDate()} de ${MN[pd(b).getMonth()]}:\n\n` + tem.map(d => `${dl(d)}: ${dd[d]}`).join('\n') + '\n\nSe houver algum impedimento, fale com a supervisora o mais cedo possível.' }; }
     const mud = Object.keys(dd).filter(d => dd[d] !== (ja[d] || ''));
     if (!mud.length) return { igual: true, dd };
     return { dd, tx: `Olá, ${p.nome}. A sua escala no Requinte foi alterada:\n\n` + mud.map(d => `${dl(d)}: ${dd[d] || 'sem turno'}${ja[d] ? ` (antes: ${ja[d]})` : ''}`).join('\n') + '\n\nPor favor confirme que recebeu.' };
   }
-  return { DN, MN, SH, COD, CFG, pd, fd, add, monday, week, dl, hm, ht, hh, novoDia, nec, span, horas, minimo, cobertura, falhas, conta, alertas, justica, propor, copiar, linha, mensagem, mes, reais, nFer };
+  return { EQ, DEQ, eqDe, teq, proporEq, DN, MN, SH, COD, CFG, pd, fd, add, monday, week, dl, hm, ht, hh, novoDia, nec, span, horas, minimo, cobertura, falhas, conta, alertas, justica, propor, copiar, linha, mensagem, mes, reais, nFer };
 })();
 if (typeof module !== 'undefined') module.exports = Eng;
