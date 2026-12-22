@@ -167,10 +167,26 @@ const Eng = (() => {
 
   // Proposta para as outras equipas: cada pessoa fica no seu turno habitual, com uma folga por semana,
   // de preferência num dia normal e no dia em que menos colegas do mesmo turno folgam. Quem não tem turno habitual não muda.
+  // Cozinha (22/12, Carlos): dois grupos (turno habitual Manhã = grupo 1, Tarde = grupo 2) que se alternam em dias inteiros:
+  // num dia normal trabalha um grupo o dia inteiro e o outro descansa; nos dias de pico trabalham os dois, o grupo 1 de manhã e o grupo 2 à tarde.
+  function alternaCozinha(days, staff, ids, out) {
+    const g = { 1: ids.filter(i => staff[i].turno === 'M'), 2: ids.filter(i => staff[i].turno === 'T') }, fixo = (x, id) => ['FE', 'A'].includes((x.day.as || {})[id]);
+    let vez = 1;
+    for (const x of days) { // a vez vem do último dia normal já marcado antes dos dias livres
+      if (x.livre) break; if (x.day.tipo === 'pico') continue;
+      const a = g[1].some(i => (x.day.as || {})[i] === 'D'), b = g[2].some(i => (x.day.as || {})[i] === 'D'); if (a && !b) vez = 2; else if (b && !a) vez = 1;
+    }
+    days.filter(x => x.livre).forEach(x => {
+      if (x.day.tipo === 'pico') { [1, 2].forEach(k => g[k].forEach(id => { if (!fixo(x, id)) out[x.date][id] = k === 1 ? 'M' : 'T'; })); return; }
+      [1, 2].forEach(k => g[k].forEach(id => { if (!fixo(x, id)) out[x.date][id] = k === vez ? 'D' : 'F'; })); vez = vez === 1 ? 2 : 1;
+    });
+    return ids.filter(i => !['M', 'T'].includes(staff[i].turno));
+  }
   function proporEq(days, staff, eq, seed = 7) {
     let s = seed >>> 0; const rnd = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
-    const ids = Object.keys(staff).filter(i => eqDe(staff[i]) === eq && staff[i].activo !== false && staff[i].tipo !== 'd' && SH[staff[i].turno]).sort((a, b) => rnd() - .5);
+    let ids = Object.keys(staff).filter(i => eqDe(staff[i]) === eq && staff[i].activo !== false && staff[i].tipo !== 'd' && SH[staff[i].turno]).sort((a, b) => rnd() - .5);
     const out = {}, livres = days.filter(x => x.livre); livres.forEach(x => out[x.date] = {});
+    if (eq === 'cozinha') ids = alternaCozinha(days, staff, ids, out);
     const wks = [...new Set(livres.map(x => monday(x.date)))], folgas = {};
     wks.forEach(w => {
       const ds = livres.filter(x => monday(x.date) === w);
