@@ -1,0 +1,289 @@
+/* Pedidos e compras: transferências do armazém, pedidos de compra, revisão, aprovação, compra, entrada no armazém e etiquetas.
+   Os dados estão no Supabase (apr_ler, apr_artigos_lista, apr_gravar, apr_compra, apr_configurar). O Loyverse é só lido (função aprov-loyverse). */
+(function () {
+'use strict';
+const { sb, sess, toast: tst } = U, $ = i => document.getElementById(i);
+const esc = s => U.esc(s).replace(/'/g, '&#39;'), toast = (t, ms) => tst(esc(t), ms || 4000);
+const PAP = { requisitante: 'Pedir', armazem: 'Armazém', aprovisionista: 'Comprar e rever', aprovador: 'Aprovar' };
+const EST = { pedido: ['Por tratar', 'w'], revisto: ['Por aprovar', 'w'], aprovado: ['Aprovado, em compra', 'ok'], entregue: ['Entregue', 'ok'], concluido: ['Concluído', 'ok'], rejeitado: ['Rejeitado', 'c'], anulado: ['Anulado', 'p'] };
+const S = { eu: null, config: {}, pedidos: [], artigos: [], mapa: {}, equipa: [], categorias: [], todos: null };
+const V = { tab: '', r: {}, uid: {}, lotes: {}, busca: '', ver: 'abertos', cb: '', carr: { tipo: 'transferencia', destino: 'Cozinha', linhas: {} } };
+try { const c = JSON.parse(localStorage.getItem('cnb-pedido') || 'null'); if (c && c.linhas) V.carr = c; } catch (e) {}
+const guarda = () => { try { localStorage.setItem('cnb-pedido', JSON.stringify(V.carr)); } catch (e) {} };
+const num = t => { t = String(t ?? '').trim().replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+const q = n => n == null ? '0' : String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
+const un = l => l.peso ? 'kg' : 'un', qu = (n, l) => q(n) + ' ' + un(l), mt = U.fmt, pu = n => (Math.round(n * 100) / 100).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' MT';
+const hojeS = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); // Maputo
+const quando = t => new Date(t).toLocaleString('pt-PT', { timeZone: 'Africa/Maputo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const maisMeses = (d, m) => { const [a, b, c] = d.split('-').map(Number), u = new Date(Date.UTC(a, b - 1 + m + 1, 0)); u.setUTCDate(Math.min(c, u.getUTCDate())); return u.toISOString().slice(0, 10); };
+const chave = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const tem = p => S.eu.papeis.includes(p), arm = () => tem('armazem') || tem('aprovisionista'), uid = k => V.uid[k] ||= crypto.randomUUID();
+const pid = id => S.pedidos.find(p => p.id === id), soma = (l, k) => l.reduce((s, x) => s + Number(x[k] || 0), 0);
+const comprado = l => soma(l.compras, 'qtd'), falta = l => Math.max(0, Math.round((l.apr - comprado(l)) * 1000) / 1000);
+const val = (k, d) => V.r[k] ?? d ?? '';
+const linhasC = f => S.pedidos.flatMap(p => p.linhas.flatMap(l => l.compras.filter(c => f(c, l, p)).map(c => ({ c, l, p }))));
+
+// ---------- dados ----------
+async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
+async function ler() {
+  const d = await rpc('apr_ler'), antes = S.config.sinc; Object.assign(S, d); S.equipa = d.equipa || []; S.categorias = d.categorias || [];
+  if (!S.artigos.length || antes !== d.config.sinc) await lerArtigos();
+  $('a-quem').textContent = S.eu.nome; $('st').textContent = d.config.sinc ? '' : 'Os artigos do Loyverse ainda não foram copiados.';
+}
+async function lerArtigos() { S.artigos = await rpc('apr_artigos_lista'); S.mapa = Object.fromEntries(S.artigos.map(a => [a.v, a])); S.todos = null; }
+let lido = false;
+async function actualizar(auto) {
+  if (auto && (document.hidden || $('sheet-root').innerHTML || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName))) return;
+  try { await ler(); lido = true; render(); }
+  catch (e) {
+    if (/JWT|sess|expir/i.test(e.message || '')) return U.loginUI();
+    if (e.code === '42501') { $('app').innerHTML = $('tabs').innerHTML = ''; $('st').textContent = 'Esta conta não tem acesso aos pedidos e compras. Fale com a gerência.'; return; }
+    $('st').textContent = lido ? 'Sem ligação. O que vê pode estar desactualizado.' : 'Não foi possível abrir. Verifique a internet; a página tenta de novo sozinha.';
+  }
+}
+// grava e volta a ler; devolve null se falhar (o que foi escrito fica no ecrã)
+let aGravar = false;
+async function grava(fn, accao, p, msg) {
+  if (aGravar) return null; aGravar = true; document.body.style.cursor = 'progress';
+  try { const r = await rpc(fn, { p_accao: accao, p }); if (msg) toast(msg); await actualizar(); return r; }
+  catch (e) { toast(/fetch|network|load failed/i.test(e.message || '') ? 'Não foi guardado. Verifique a internet e tente de novo.' : e.message, 7000); return null; }
+  finally { aGravar = false; document.body.style.cursor = ''; }
+}
+const limpa = pre => Object.keys(V.r).forEach(k => { if (k.startsWith(pre)) delete V.r[k]; });
+
+// ---------- peças ----------
+const inp = (k, d, at = '') => `<input data-k="${k}" value="${esc(val(k, d))}" ${at}>`, dec = 'inputmode="decimal" autocomplete="off"';
+const stock = (s, a) => { s = s || {}; return `Armazém: <b>${q(s['Armazém'])}</b> ${un(a)}. Restaurante: <b>${q(s.Restaurante)}</b>.${s.Loja ? ` Loja: <b>${q(s.Loja)}</b>.` : ''}`; };
+const cab = p => `<header><h3>${p.tipo === 'compra' ? 'Compra' : 'Armazém para ' + esc(p.destino)} n.º ${p.num}${p.tipo === 'compra' ? ', para ' + esc(p.destino) : ''}</h3><span>${p.urgente ? '<span class="pill c">Urgente</span> ' : ''}<span class="pill ${EST[p.estado][1]}">${EST[p.estado][0]}</span></span></header>
+  <p class="sm muted">Pedido por ${esc(p.por)}, ${quando(p.em)}${p.para ? '. Para ' + Etq.dt(p.para) : ''}${p.rev ? '. Revisto por ' + esc(p.rev) : ''}${p.dec ? (p.estado === 'rejeitado' ? '. Rejeitado por ' : '. Aprovado por ') + esc(p.dec) + ', ' + quando(p.dec_em) : ''}${p.estado === 'entregue' ? '. Entregue por ' + esc(p.fec) + ', ' + quando(p.fec_em) : ''}</p>
+  ${p.nota ? `<p>${esc(p.nota)}</p>` : ''}${p.rev_nota ? `<p>Nota da aprovisionista: ${esc(p.rev_nota)}</p>` : ''}${p.dec_nota ? `<p>${p.estado === 'rejeitado' ? 'Motivo' : 'Nota'}: ${esc(p.dec_nota)}</p>` : ''}`;
+const vazio = t => `<div class="empty">${t}</div>`;
+function pergunta(t, x, sim, fn, campo) {
+  U.openSheet(`<h3>${esc(t)}</h3><p>${esc(x)}</p>${campo ? `<label class="lb" style="margin-top:10px">${esc(campo)}<input id="pg" maxlength="300"></label>` : ''}<div class="actions"><button type="button" class="btn" id="pn">Voltar</button><button type="button" class="btn primary" id="ps">${esc(sim)}</button></div>`, () => {
+    $('pn').onclick = U.closeSheet; if (campo) $('pg').focus();
+    $('ps').onclick = () => { const v = campo ? $('pg').value.trim() : ''; if (campo && v.length < 3) { $('pg').focus(); return toast('Escreva o motivo.'); } U.closeSheet(); fn(v); }; });
+}
+const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t);
+
+// ---------- separadores ----------
+const fila = {
+  rever: () => S.pedidos.filter(p => p.tipo === 'compra' && p.estado === 'pedido'),
+  aprovar: () => S.pedidos.filter(p => p.tipo === 'compra' && ['pedido', 'revisto'].includes(p.estado)),
+  visto: () => linhasC(c => c.acima && !c.visto),
+  comprar: () => S.pedidos.filter(p => p.tipo === 'compra' && p.estado === 'aprovado').flatMap(p => p.linhas.filter(l => !l.fechada && falta(l) > 0).map(l => ({ l, p }))),
+  entregar: () => S.pedidos.filter(p => p.tipo === 'transferencia' && p.estado === 'pedido'),
+  entrar: () => linhasC(c => !c.entrada)
+};
+const TABS = [
+  ['pedir', 'Pedir', () => tem('requisitante') || arm() || S.eu.gestor], ['rever', 'Rever pedidos', () => tem('aprovisionista'), () => fila.rever().length],
+  ['aprovar', 'Aprovar', () => tem('aprovador'), () => fila.aprovar().filter(p => p.estado === 'revisto').length + fila.visto().length],
+  ['comprar', 'Comprar', () => tem('aprovisionista'), () => fila.comprar().length], ['armazem', 'Armazém', arm, () => fila.entregar().length + fila.entrar().length],
+  ['pedidos', 'Pedidos', () => true], ['entradas', 'Entradas e etiquetas', () => arm() || S.eu.gestor], ['definicoes', 'Definições', () => S.eu.gestor]];
+const visiveis = () => TABS.filter(t => t[2]());
+function render() {
+  const T = visiveis(); if (!T.some(t => t[0] === V.tab)) V.tab = (T.find(t => t[3] && t[3]()) || T[0])[0];
+  let tot = 0; $('tabs').innerHTML = T.map(([k, t, , n]) => { const c = n ? n() : 0; tot += c; return `<button type="button" data-tab="${k}"${k === V.tab ? ' aria-current="page"' : ''}>${t}${c ? `<i>${c}</i>` : ''}</button>`; }).join('');
+  document.title = (tot ? '(' + tot + ') ' : '') + 'CNB | Pedidos e compras';
+  $('app').innerHTML = VISTA[V.tab](); if (V.tab === 'pedir') resultados(); if (V.tab === 'definicoes') resultadosDef(); if (V.tab === 'comprar') document.querySelectorAll('[data-compra]').forEach(conta);
+}
+
+const VISTA = {
+  pedir() {
+    const c = V.carr, L = Object.entries(c.linhas), tipo = (k, t) => `<button type="button" class="btn" data-tipo="${k}" aria-pressed="${c.tipo === k}">${t}</button>`;
+    return `<section><h2>Novo pedido</h2><div class="seg">${tipo('transferencia', 'Tirar do armazém')}${tipo('compra', 'Comprar')}</div>
+      <p class="sm muted">${c.tipo === 'compra' ? 'A aprovisionista revê o pedido e a gestora aprova.' : 'Não precisa de aprovação. O armazém prepara e entrega.'}</p>
+      <div class="cp"><label>Para onde<select id="c-dest">${(c.tipo === 'compra' ? ['Cozinha', 'Bar', 'Armazém', 'Loja'] : ['Cozinha', 'Bar', 'Loja']).map(d => `<option${d === c.destino ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label>Para quando (se houver data)<input type="date" id="c-para" min="${hojeS()}" value="${esc(c.para || '')}"></label><label class="ck"><input type="checkbox" id="c-urg"${c.urgente ? ' checked' : ''}>Urgente</label></div></section>
+      <section><h2>Artigos</h2><div class="cp"><label>Procurar por nome ou SKU<input type="search" id="busca" value="${esc(V.busca)}" autocomplete="off" placeholder="Por exemplo, camarão"></label></div>
+      <div class="row" style="margin-top:8px"><span class="sm muted">Stock do Loyverse${S.config.sinc ? ' às ' + U.hhmm(S.config.sinc) + ' de ' + Etq.dt(S.config.sinc.slice(0, 10)) : ''}</span><button type="button" class="btn ghost sm" data-sinc>Actualizar stock</button></div><div id="res"></div></section>
+      <section><h2>No pedido</h2>${L.length ? L.map(([v, x]) => { const a = S.mapa[v]; return a ? `<div class="ln ed"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já pedido ou em compra: ${qu(a.curso, a)}.` : ''}</span>${c.tipo === 'transferencia' && num(x.q) > Number((a.s || {})['Armazém'] || 0) ? '<br><span class="sm av">Mais do que o stock do armazém no Loyverse.</span>' : ''}</div>
+        <div class="cx"><label class="lb">Quantidade (${un(a)})<input data-cq="${esc(v)}" value="${esc(x.q)}" ${dec}></label><button type="button" class="btn" data-tira="${esc(v)}">Tirar</button></div></div>` : ''; }).join('') : '<p class="muted">Procure um artigo e toque nele para o juntar.</p>'}
+      <label class="lb" style="margin-top:12px">Nota (se for preciso)<textarea id="c-nota" rows="2" maxlength="500">${esc(c.nota || '')}</textarea></label></section>
+      <div class="fixo"><span>${L.length === 1 ? '1 artigo' : L.length + ' artigos'}</span><button type="button" class="btn primary" data-enviar${L.length ? '' : ' disabled'}>Enviar pedido</button></div>`;
+  },
+  rever() {
+    const P = fila.rever(), R = S.pedidos.filter(p => p.tipo === 'compra' && p.estado === 'revisto');
+    return `<section><h2>Pedidos de compra por rever</h2><p class="muted">Veja se o pedido faz sentido. Pode propor outra quantidade; quem aprova vê as duas.</p>${P.length ? P.map(revisao).join('') : vazio('Não há pedidos por rever.')}</section>
+      ${R.length ? `<section><h2>À espera de aprovação</h2>${R.map(p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln"><div>${esc(l.nome)}</div><div class="n">Pedido <b>${qu(l.ped, l)}</b>, proposta <b>${qu(l.prop, l)}</b></div></div>`).join('')}</div>`).join('')}</section>` : ''}`;
+  },
+  aprovar() {
+    const P = fila.aprovar(), X = fila.visto(), R = P.filter(p => p.estado === 'revisto'), N = P.filter(p => p.estado === 'pedido');
+    return `${X.length ? `<section><h2>Compras que passaram o aprovado</h2>${X.map(({ c, l, p }) => `<div class="pd"><h3>${esc(l.nome)}</h3><p class="n">Aprovado <b>${qu(l.apr, l)}</b>, comprado <b>${qu(comprado(l), l)}</b>, valor desta compra <b>${mt(c.valor)}</b>. Compra n.º ${p.num}, por ${esc(c.por)}.</p><p>Motivo: ${esc(c.motivo)}</p><div class="actions"><button type="button" class="btn primary" data-visto="${c.id}">Aceitar a diferença</button></div></div>`).join('')}</section>` : ''}
+      <section><h2>Por aprovar</h2>${tem('aprovador') && !S.eu.nome.startsWith('Maria') ? '<p class="muted">A aprovação é da Maria. Aprove só na ausência dela.</p>' : ''}${R.length ? R.map(aprovacao).join('') : vazio('Não há pedidos por aprovar.')}</section>
+      ${N.length ? `<section><h2>Ainda sem a revisão da aprovisionista</h2><p class="muted">Se for urgente, pode aprovar já.</p>${N.map(aprovacao).join('')}</section>` : ''}`;
+  },
+  comprar() {
+    const L = fila.comprar(); if (!L.length) return `<section><h2>Lista de compras</h2>${vazio('Não há compras aprovadas por fazer.')}</section>`;
+    const G = {}; L.forEach(x => (G[(S.mapa[x.l.v] || {}).cat || 'Outros'] ||= []).push(x));
+    return `<section><h2>Lista de compras</h2><p class="muted">Quantidades aprovadas. Preencha só o que comprou nesta factura e registe.</p>
+      <div class="row" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="${wa(listaTexto(L))}">Enviar a lista por WhatsApp</a></div>
+      <div class="cp"><label>Fornecedor${inp('co.forn', '', 'maxlength="120" list="forn"')}</label><label>Número da factura${inp('co.fact', '', 'maxlength="60"')}</label></div>
+      <datalist id="forn">${[...new Set(S.artigos.map(a => a.forn).filter(Boolean))].sort().map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+      ${Object.entries(G).sort().map(([g, X]) => `<div class="pd"><h3>${esc(g.replace(/^\S+\s/, ''))}</h3>${X.map(({ l, p }) => `<div class="ln ed" data-compra="${l.id}"><div><b>${esc(l.nome)}</b>${p.urgente ? ' <span class="pill c">Urgente</span>' : ''}<br><span class="sm n">Comprar <b>${qu(falta(l), l)}</b>${comprado(l) ? ` (de ${qu(l.apr, l)} aprovados)` : ''}. Pedido n.º ${p.num}, ${esc(p.destino)}${p.para ? ', para ' + Etq.dt(p.para) : ''}.</span><br><span class="sm muted" data-conta></span></div>
+        <div class="cx"><label class="lb">Comprado (${un(l)})${inp('cq.' + l.id, '', dec)}</label><label class="lb">Total pago (MT)${inp('cv.' + l.id, '', dec)}</label><button type="button" class="btn" data-fechar="${l.id}">Não comprar</button></div>
+        <label class="lb lg" data-mot hidden>Passa o que foi aprovado. Motivo${inp('cm.' + l.id, '', 'maxlength="300"')}</label></div>`).join('')}</div>`).join('')}</section>
+      <div class="fixo"><span id="co-tot"></span><button type="button" class="btn primary" data-comprar>Registar compra</button></div>`;
+  },
+  armazem() {
+    const T = fila.entregar(), E = fila.entrar();
+    return `<section><h2>Entregar à cozinha, ao bar e à loja</h2>${T.length ? T.map(p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: <b>${qu(l.ped, l)}</b>. <span class="muted">${stock(l.s, l)}</span></span></div><div class="cx"><label class="lb">Entregue (${un(l)})${inp('en.' + l.id, q(l.ped), dec)}</label></div></div>`).join('')}
+        <label class="lb">Nota (se for preciso)${inp('enn.' + p.id, '', 'maxlength="300"')}</label><div class="actions"><button type="button" class="btn primary" data-entregar="${p.id}">Confirmar a entrega</button></div></div>`).join('') : vazio('Não há pedidos ao armazém.')}</section>
+      <section><h2>Confirmar a entrada das compras</h2>${E.length ? E.map(entrada).join('') : vazio('Não há compras por dar entrada.')}</section>`;
+  },
+  pedidos() {
+    const F = { abertos: 'Em curso', fechados: 'Terminados' }, P = S.pedidos.filter(p => ['pedido', 'revisto', 'aprovado'].includes(p.estado) === (V.ver === 'abertos'));
+    return `<section><h2>Pedidos</h2><div class="seg">${Object.entries(F).map(([k, t]) => `<button type="button" class="btn" data-ver="${k}" aria-pressed="${V.ver === k}">${t}</button>`).join('')}</div>${V.ver === 'fechados' ? '<p class="sm muted">Dos últimos 45 dias.</p>' : ''}
+      ${P.length ? P.map(p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln"><div>${esc(l.nome)}${l.prop_nota ? `<br><span class="sm muted">${esc(l.prop_nota)}</span>` : ''}${l.fecho ? `<br><span class="sm muted">${esc(l.fecho)}</span>` : ''}</div><div class="n sm" style="text-align:right">${situacao(l, p)}</div></div>`).join('')}
+        ${['pedido', 'revisto'].includes(p.estado) && (p.meu || S.eu.gestor) ? `<div class="actions"><button type="button" class="btn" data-anular="${p.id}">Anular pedido</button></div>` : ''}</div>`).join('') : vazio(V.ver === 'abertos' ? 'Não há pedidos em curso.' : 'Ainda não há pedidos terminados.')}</section>`;
+  },
+  entradas() {
+    const E = linhasC(c => c.entrada).flatMap(x => x.c.lotes.filter(o => o.qtd > 0).map(o => ({ ...x, o }))).sort((a, b) => b.o.id - a.o.id), T = S.pedidos.filter(p => p.estado === 'entregue' && !p.lv);
+    const porL = E.filter(x => !x.o.lv);
+    return `<section><h2>Impressora de etiquetas</h2><p id="imp">${impressora()}</p></section>
+      ${porL.length || T.length ? `<section><h2>Por lançar no Loyverse</h2><p class="muted">Esta página ainda não escreve no Loyverse. Lance lá cada movimento e marque aqui, para o stock bater certo.</p>
+      ${porL.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">Entrada de ${Etq.dt(x.o.entrada)}, compra n.º ${x.p.num}. SKU ${esc(x.l.sku)}</span></div><div class="cx"><span class="n"><b>+${qu(x.o.qtd, x.l)}</b></span><button type="button" class="btn" data-lv="${x.o.id}">Lançado</button></div></div>`).join('')}
+      ${T.map(p => `<div class="ln"><div><b>Armazém para ${esc(p.destino)} n.º ${p.num}</b><br><span class="sm muted">${p.linhas.filter(l => l.ent > 0).map(l => esc(l.nome) + ' ' + qu(l.ent, l)).join('; ')}</span></div><div class="cx"><button type="button" class="btn" data-lvp="${p.id}">Lançado</button></div></div>`).join('')}</section>` : ''}
+      <section><h2>Entradas dos últimos 45 dias</h2>${E.length ? E.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">${qu(x.o.qtd, x.l)}, entrada ${Etq.dt(x.o.entrada)}, ${x.o.validade ? 'validade ' + Etq.dt(x.o.validade) : 'sem validade'}${x.c.nota ? '. ' + esc(x.c.nota) : ''}</span></div><div class="cx"><button type="button" class="btn" data-reimp="${x.o.id}">Etiqueta</button></div></div>`).join('') : vazio('Ainda não há entradas.')}</section>`;
+  },
+  definicoes() {
+    const G = S.equipa.filter(p => p.papeis.length), O = S.equipa.filter(p => !p.papeis.length), cx = (id, l) => Object.entries(PAP).map(([k, t]) => `<label class="ck"><input type="checkbox" data-pap="${id}" value="${k}"${l.includes(k) ? ' checked' : ''}>${t}</label>`).join('');
+    return `<section><h2>Quem usa esta página</h2><p class="muted">Quem já está na equipa entra com o nome e o PIN de sempre. A gerência acede a tudo, mas só aprova quem tiver essa marca.</p>
+      ${G.map(p => `<div class="ln ed"><div><b>${esc(p.nome)}</b><div class="row" style="gap:0 18px">${cx(p.id, p.papeis)}</div></div><div class="cx">${p.so_aqui ? `<label class="lb">Mudar o PIN<input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" data-pin="${p.id}"></label>` : ''}<button type="button" class="btn" data-pessoa="${p.id}">Guardar</button></div></div>`).join('')}
+      <div class="pd"><h3>Juntar uma pessoa</h3><div class="cp"><label>Quem<select id="np-id"><option value="">Pessoa nova (cozinha, armazém)</option>${O.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label><label data-novo>Nome<input id="np-nome" maxlength="40" autocomplete="off"></label><label data-novo>PIN<input id="np-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>
+      <div class="row" style="gap:0 18px;margin-top:6px">${cx('novo', ['requisitante'])}</div><p class="sm muted">PIN de 4 a 6 algarismos para quem só pede, de 6 para quem compra, recebe ou aprova.</p><div class="actions"><button type="button" class="btn primary" data-pessoa="novo">Juntar</button></div></div></section>
+      <section><h2>Etiquetas</h2><div class="cp"><label>Largura (mm)<input id="e-l" type="number" min="20" max="50" value="${S.config.etq_larg}"></label><label>Altura (mm)<input id="e-a" type="number" min="15" max="100" value="${S.config.etq_alt}"></label><button type="button" class="btn" data-etq>Guardar tamanho</button></div><div id="amostra"></div></section>
+      <section><h2>Categorias</h2><p class="muted">O que se pode pedir, o que leva etiqueta e a validade por omissão, em meses.</p>${S.categorias.map((c, i) => linhaDef('cat', i, c.nome, c)).join('')}</section>
+      <section><h2>Excepções por artigo</h2><p class="muted">Procure um artigo para o tratar de forma diferente da sua categoria.</p><div class="cp"><label>Nome ou SKU<input type="search" id="buscaDef" value="${esc(V.cb)}" autocomplete="off"></label></div><div id="resDef"></div></section>`;
+  }
+};
+const linhaDef = (t, k, nome, c, extra) => `<div class="gr" data-def="${t}" data-id="${esc(k)}"><div>${esc(nome)}${extra || ''}</div><label class="ck"><input type="checkbox" data-c${c.compravel ? ' checked' : ''}>Compra-se</label><label class="ck"><input type="checkbox" data-e${c.etiqueta ? ' checked' : ''}>Etiqueta</label><label class="lb">Meses<input type="number" min="1" max="60" data-m value="${c.validade ?? ''}"></label></div>`;
+function resultados() {
+  const b = chave(V.busca).split(/\s+/).filter(Boolean), el = $('res'); if (!b.length) { el.innerHTML = ''; return; }
+  const R = S.artigos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); });
+  el.innerHTML = R.length ? R.slice(0, 30).map(a => `<div class="ln"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já pedido ou em compra: ${qu(a.curso, a)}.` : ''}</span></div><div class="cx"><button type="button" class="btn" data-junta="${esc(a.v)}"${V.carr.linhas[a.v] ? ' disabled' : ''}>${V.carr.linhas[a.v] ? 'No pedido' : 'Juntar'}</button></div></div>`).join('') + (R.length > 30 ? `<p class="sm muted">Há mais ${R.length - 30}. Escreva mais letras.</p>` : '')
+    : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos e outros artigos compostos não se podem pedir.</p>';
+}
+async function resultadosDef() {
+  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', entrada: hojeS(), validade: maisMeses(hojeS(), 6) }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
+  const b = chave(V.cb).split(/\s+/).filter(Boolean); if (!b.length) { $('resDef').innerHTML = ''; return; }
+  if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); }
+  if (!$('resDef')) return;
+  $('resDef').innerHTML = S.todos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).slice(0, 20).map(a => linhaDef('art', a.v, a.nome, { compravel: a.compra, etiqueta: a.etq, validade: a.val }, `<br><span class="sm muted">${esc(a.cat)}${a.proprio ? `. Tratado à parte. <button type="button" class="btn sm ghost" data-segue="${esc(a.v)}">Seguir a categoria</button>` : ''}</span>`)).join('') || '<p class="muted">Nenhum artigo com esse nome.</p>';
+}
+const revisao = p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: <b>${qu(l.ped, l)}</b>. <span class="muted">${stock(l.s, l)}${porLancar(l)}</span></span></div><div class="cx"><label class="lb">Proposta (${un(l)})${inp('rq.' + l.id, q(l.prop ?? l.ped), dec)}</label><label class="lb">Porquê, se mudar${inp('rn.' + l.id, l.prop_nota, 'maxlength="200" style="width:200px;text-align:left"')}</label></div></div>`).join('')}
+  <label class="lb">Nota para quem aprova${inp('rnn.' + p.id, p.rev_nota, 'maxlength="500"')}</label><div class="actions"><button type="button" class="btn primary" data-rever="${p.id}">Enviar para aprovação</button></div></div>`;
+const porLancar = l => { const n = linhasC((c, m) => m.v === l.v && c.entrada).flatMap(x => x.c.lotes).filter(o => !o.lv).reduce((s, o) => s + Number(o.qtd), 0); return n ? ` Entrado e por lançar no Loyverse: ${qu(n, l)}.` : ''; };
+function aprovacao(p) {
+  const prop = l => l.prop ?? l.ped, v = l => (num(val('aq.' + l.id, q(prop(l)))) || 0) * l.custo;
+  return `<div class="pd" data-aprov="${p.id}">${cab(p)}${p.linhas.map(l => { const outros = S.pedidos.filter(o => o.id !== p.id && o.tipo === 'compra' && ['pedido', 'revisto', 'aprovado'].includes(o.estado) && o.linhas.some(m => m.v === l.v && !m.fechada)).map(o => 'n.º ' + o.num);
+    return `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm n">Pedido <b>${qu(l.ped, l)}</b>${l.prop != null ? `, proposta da aprovisionista <b class="${l.prop !== l.ped ? 'av' : ''}">${qu(l.prop, l)}</b>` : ''}${l.prop_nota ? ' (' + esc(l.prop_nota) + ')' : ''}.</span><br><span class="sm n">${stock(l.s, l)}${porLancar(l)}</span>${outros.length ? `<br><span class="sm av">Também na compra ${outros.join(', ')}.</span>` : ''}<br><span class="sm muted" data-vl="${l.id}">${l.custo ? `${pu(l.custo)} por ${un(l)}, cerca de ${mt(v(l))}` : 'Sem custo no Loyverse'}</span></div>
+      <div class="cx"><label class="lb">Aprovar (${un(l)})${inp('aq.' + l.id, q(prop(l)), dec)}</label></div></div>`; }).join('')}
+    <div class="tot"><span>Total estimado</span><span data-tot>${mt(p.linhas.reduce((s, l) => s + v(l), 0))}</span></div><label class="lb" style="margin-top:10px">Nota (se for preciso)${inp('an.' + p.id, '', 'maxlength="500"')}</label>
+    <div class="actions">${p.meu ? '<p class="av">Este pedido é seu. Tem de ser outra pessoa a aprovar.</p>' : `<button type="button" class="btn primary" data-aprova="${p.id}">Aprovar</button><button type="button" class="btn" data-rejeita="${p.id}">Rejeitar</button>`}</div></div>`;
+}
+function entrada({ c, l, p }) {
+  const a = S.mapa[l.v] || {}, L = V.lotes[c.id] ||= [{ q: q(c.qtd), v: a.val ? maisMeses(hojeS(), a.val) : '' }];
+  return `<div class="pd" data-ent="${c.id}"><header><h3>${esc(l.nome)}</h3><span class="sm muted">Compra n.º ${p.num}</span></header><p class="sm n">Comprado: <b>${qu(c.qtd, l)}</b>${c.forn ? ' em ' + esc(c.forn) : ''}${c.fact ? ', factura ' + esc(c.fact) : ''}, por ${esc(c.por)}, ${quando(c.em)}.</p>
+    ${L.map((x, i) => `<div class="cp"><label>Entrou (${un(l)})<input data-lq="${i}" value="${esc(x.q)}" ${dec}></label><label>Validade<input type="date" data-lv-d="${i}" min="${hojeS()}" value="${esc(x.v)}"></label><label>Etiquetas a imprimir<input type="number" min="0" max="200" data-le="${i}" value="${esc(x.n ?? (a.etq ? 1 : 0))}"></label>${i ? `<button type="button" class="btn" data-ltira="${i}">Tirar esta data</button>` : ''}</div>`).join('')}
+    <label class="lb" style="margin-top:8px">Se entrou uma quantidade diferente, porquê${inp('ne.' + c.id, '', 'maxlength="300"')}</label>
+    <div class="actions"><button type="button" class="btn primary" data-entrada="${c.id}">Confirmar a entrada</button><button type="button" class="btn" data-lmais="${c.id}">Outra data de validade</button><button type="button" class="btn" data-anc="${c.id}">Corrigir a compra</button></div></div>`;
+}
+function situacao(l, p) {
+  if (p.tipo === 'transferencia') return `Pedido <b>${qu(l.ped, l)}</b>${l.ent != null ? `, entregue <b class="${l.ent !== l.ped ? 'av' : ''}">${qu(l.ent, l)}</b>` : ''}`;
+  const e = l.compras.flatMap(c => c.lotes).reduce((s, o) => s + Number(o.qtd), 0);
+  return [`Pedido <b>${qu(l.ped, l)}</b>`, l.prop != null && l.prop !== l.ped ? `proposta <b>${qu(l.prop, l)}</b>` : '', l.apr != null ? `aprovado <b>${qu(l.apr, l)}</b>` : '', l.compras.length ? `comprado <b>${qu(comprado(l), l)}</b>${S.eu.precos ? ' por ' + mt(soma(l.compras, 'valor')) : ''}` : '', e ? `entrou <b>${qu(e, l)}</b>` : ''].filter(Boolean).join('<br>');
+}
+const listaTexto = L => 'Lista de compras do Clube Náutico, ' + Etq.dt(hojeS()) + '\n\n' + L.map(({ l, p }) => `${l.nome}: ${qu(falta(l), l)}${p.urgente ? ' (urgente)' : ''}`).join('\n');
+// conta de cada linha da compra: preço unitário, comparação com o custo do Loyverse e aviso quando passa o aprovado
+function conta(el) {
+  const x = fila.comprar().find(o => String(o.l.id) === el.dataset.compra); if (!x) return; const l = x.l, n = num(val('cq.' + l.id)), v = num(val('cv.' + l.id)), lim = S.config.limite_linha || 80000;
+  const u = n > 0 && v >= 0 ? v / n : 0, sobe = u && l.custo ? u / l.custo - 1 : 0, passa = n > 0 && (comprado(l) + n > l.apr || (v > 0 && soma(l.compras, 'valor') + v > lim && l.apr * l.custo <= lim));
+  const c = el.querySelector('[data-conta]'); c.textContent = u ? `${pu(u)} por ${un(l)}${l.custo ? `. No Loyverse, ${pu(l.custo)}${sobe > .1 ? ': subiu ' + Math.round(sobe * 100) + '%' : ''}` : ''}` : ''; c.className = 'sm ' + (sobe > .1 ? 'av' : 'muted'); el.querySelector('[data-mot]').hidden = !passa;
+  const t = Object.keys(V.r).filter(k => k.startsWith('cv.')).reduce((s, k) => s + (num(V.r[k]) || 0), 0); $('co-tot').innerHTML = t ? 'Total: <b>' + mt(t) + '</b>' : 'Nada preenchido';
+}
+
+// ---------- etiquetas ----------
+const impressora = () => !Etq.suporta() ? 'Neste aparelho a página não liga à impressora por Bluetooth. Use o Chrome no Android ou no computador, ou guarde a etiqueta como imagem.' : Etq.ligada() ? '<span class="pill ok">Ligada</span> As etiquetas saem sozinhas ao confirmar a entrada.' : 'Desligada. <button type="button" class="btn" data-ligar>Ligar a Niimbot B21</button>';
+const mudouImp = () => { if ($('imp')) $('imp').innerHTML = impressora(); };
+async function etiquetas(l) {
+  l = l.filter(e => e.copias > 0); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config, n = l.reduce((s, e) => s + e.copias, 0);
+  const sai = async () => { toast('A imprimir...', 30000); await Etq.imprimir(l, w, h); toast(n === 1 ? 'Etiqueta impressa.' : n + ' etiquetas impressas.'); U.closeSheet(); };
+  if (Etq.ligada()) try { return await sai(); } catch (e) { toast(e.message, 6000); }
+  U.openSheet(`<h3>${n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'}</h3><div id="ex"></div><p id="em" class="cr" role="alert"></p><div class="actions">${Etq.suporta() ? '<button type="button" class="btn primary" id="e1">Ligar a B21 e imprimir</button>' : ''}<button type="button" class="btn" id="e2">Janela de impressão</button><button type="button" class="btn" id="e3">Guardar imagem</button><button type="button" class="btn" id="e4">Fechar</button></div>`, () => {
+    l.slice(0, 3).forEach(e => { const c = Etq.desenha(e, w, h, 8); c.className = 'etq'; $('ex').appendChild(c); });
+    if ($('e1')) $('e1').onclick = async () => { $('e1').disabled = true; $('em').textContent = ''; try { await Etq.ligar(mudouImp); await sai(); } catch (e) { if ($('em')) { $('em').textContent = e.message; $('e1').disabled = false; } } };
+    $('e2').onclick = () => Etq.janela(l, w, h); $('e4').onclick = U.closeSheet;
+    $('e3').onclick = () => l.forEach((e, i) => { const a = document.createElement('a'); a.href = Etq.desenha(e, w, h, 12).toDataURL('image/png'); a.download = 'etiqueta_' + chave(e.nome).replace(/[^a-z0-9]+/g, '_') + (i ? '_' + (i + 1) : '') + '.png'; a.click(); });
+  });
+}
+
+// ---------- acções ----------
+const leQtd = (P, pre, d) => { const o = []; for (const l of P) { const n = num(val(pre + l.id, q(d(l)))); if (isNaN(n)) { toast('Quantidade inválida em ' + l.nome + '.'); return null; } o.push({ id: l.id, qtd: n }); } return o; };
+const A = {
+  tab(k) { V.tab = k; render(); scrollTo(0, 0); }, ver(k) { V.ver = k; render(); },
+  tipo(k) { V.carr.tipo = k; if (k === 'transferencia' && V.carr.destino === 'Armazém') V.carr.destino = 'Cozinha'; guarda(); render(); },
+  junta(v) { V.carr.linhas[v] = { q: '' }; V.busca = ''; guarda(); render(); const i = [...document.querySelectorAll('[data-cq]')].find(x => x.dataset.cq === v); if (i) i.focus(); },
+  tira(v) { delete V.carr.linhas[v]; guarda(); render(); },
+  async sinc(_, b) { b.disabled = true; b.textContent = 'A actualizar...'; try { const { data, error } = await sb.functions.invoke('aprov-loyverse', { body: {} }); if (error || !data.ok) throw 0; toast(data.recente ? 'O stock foi actualizado há menos de 3 minutos.' : 'Stock actualizado.'); } catch (e) { toast('Não foi possível ler o Loyverse agora. Tente daqui a pouco.'); } await actualizar(); },
+  async enviar() {
+    const c = V.carr, L = []; for (const [v, x] of Object.entries(c.linhas)) { if (!S.mapa[v]) continue; const n = num(x.q); if (!(n > 0)) return toast('Falta a quantidade de ' + S.mapa[v].nome + '.'); L.push({ v, qtd: n }); }
+    if (!L.length) return; const r = await grava('apr_gravar', 'pedir', { id: c.id ||= crypto.randomUUID(), tipo: c.tipo, destino: c.destino, para: c.para || '', urgente: !!c.urgente, nota: c.nota || '', linhas: L });
+    if (r) { V.carr = { tipo: c.tipo, destino: c.destino, linhas: {} }; guarda(); toast('Pedido n.º ' + r.numero + ' enviado.'); V.tab = 'pedidos'; V.ver = 'abertos'; render(); scrollTo(0, 0); } else guarda();
+  },
+  anular(id) { pergunta('Anular o pedido n.º ' + pid(id).num + '?', 'O pedido deixa de contar e fica no histórico.', 'Anular pedido', () => grava('apr_gravar', 'anular', { id }, 'Pedido anulado.')); },
+  async rever(id) { const p = pid(id), L = leQtd(p.linhas, 'rq.', l => l.prop ?? l.ped); if (L && await grava('apr_gravar', 'rever', { id, nota: val('rnn.' + id, p.rev_nota), linhas: L.map(x => ({ ...x, nota: val('rn.' + x.id, p.linhas.find(l => l.id === x.id).prop_nota) })) }, 'Enviado para aprovação.')) { p.linhas.forEach(l => { delete V.r['rq.' + l.id]; delete V.r['rn.' + l.id]; }); } },
+  async aprova(id) {
+    const p = pid(id), L = leQtd(p.linhas, 'aq.', l => l.prop ?? l.ped); if (!L) return;
+    if (await grava('apr_gravar', 'decidir', { id, aprova: true, nota: val('an.' + id), linhas: L }, 'Pedido aprovado.')) { p.linhas.forEach(l => delete V.r['aq.' + l.id]);
+      const t = 'Olá! O pedido de compra n.º ' + p.num + ' foi aprovado.\n\n' + L.filter(x => x.qtd > 0).map(x => { const l = p.linhas.find(m => m.id === x.id); return l.nome + ': ' + qu(x.qtd, l); }).join('\n') + '\n\nA lista está na página Pedidos e compras.';
+      U.openSheet(`<h3>Pedido aprovado</h3><p>A lista já aparece à aprovisionista, no separador Comprar. Se quiser, avise-a também por WhatsApp.</p><div class="actions"><a class="btn primary" target="_blank" rel="noopener" href="${wa(t)}">Avisar por WhatsApp</a><button type="button" class="btn" onclick="U.closeSheet()">Fechar</button></div>`); }
+  },
+  rejeita(id) { pergunta('Rejeitar o pedido n.º ' + pid(id).num + '?', 'Quem pediu vê o motivo.', 'Rejeitar', m => grava('apr_gravar', 'decidir', { id, aprova: false, nota: m }, 'Pedido rejeitado.'), 'Motivo'); },
+  visto(id) { grava('apr_compra', 'visto', { compra: id }, 'Diferença aceite.'); },
+  async entregar(id) { const p = pid(id), L = leQtd(p.linhas, 'en.', l => l.ped); if (L && await grava('apr_gravar', 'entregar', { id, nota: val('enn.' + id), linhas: L }, 'Entrega registada.')) p.linhas.forEach(l => delete V.r['en.' + l.id]); },
+  fechar(id) { const { l } = fila.comprar().find(x => String(x.l.id) === id); pergunta('Não comprar mais ' + l.nome + '?', comprado(l) ? 'Fica só com o que já foi comprado.' : 'O artigo sai da lista de compras.', 'Tirar da lista', m => grava('apr_compra', 'fechar_linha', { linha: l.id, nota: m }, 'Artigo tirado da lista.'), 'Motivo'); },
+  async comprar() {
+    const L = []; for (const { l } of fila.comprar()) { const a = val('cq.' + l.id), b = val('cv.' + l.id); if (!a && !b) continue; const n = num(a), v = num(b); if (!(n > 0)) return toast('Falta a quantidade comprada de ' + l.nome + '.'); if (isNaN(v)) return toast('Falta o total pago de ' + l.nome + '.'); L.push({ id: uid('c' + l.id), linha: l.id, qtd: n, valor: v, motivo: val('cm.' + l.id) }); }
+    if (!L.length) return toast('Preencha a quantidade e o total pago do que comprou.');
+    if (await grava('apr_compra', 'comprar', { fornecedor: val('co.forn'), factura: val('co.fact'), compras: L }, 'Compra registada. Confirme a entrada no separador Armazém.')) { ['cq.', 'cv.', 'cm.', 'co.'].forEach(limpa); L.forEach(x => delete V.uid['c' + x.linha]); render(); }
+  },
+  lmais(id) { V.lotes[id].push({ q: '', v: '' }); render(); }, ltira(i, b) { V.lotes[b.closest('[data-ent]').dataset.ent].splice(Number(i), 1); render(); },
+  async entrada(id) {
+    const { l } = fila.entrar().find(x => x.c.id === id), a = S.mapa[l.v] || {}, F = V.lotes[id], L = []; for (const x of F) { const n = num(x.q); if (isNaN(n)) return toast('Escreva a quantidade que entrou.'); L.push({ qtd: n, validade: x.v || '' }); }
+    const r = await grava('apr_compra', 'entrada', { compra: id, nota: val('ne.' + id), lotes: L }, 'Entrada confirmada.'); if (!r) return;
+    delete V.lotes[id]; delete V.r['ne.' + id]; etiquetas(r.lotes.map((o, i) => ({ nome: l.nome, entrada: o.entrada, validade: o.validade, copias: o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0 })));
+  },
+  anc(id) { pergunta('Corrigir esta compra?', 'O registo é apagado e o artigo volta à lista de compras, para o escrever de novo.', 'Corrigir', () => grava('apr_compra', 'anular_compra', { compra: id }, 'O artigo voltou à lista de compras.')); },
+  lv(id) { grava('apr_compra', 'loyverse', { feito: true, entradas: [id] }, 'Marcado como lançado.'); }, lvp(id) { grava('apr_compra', 'loyverse', { feito: true, pedidos: [id] }, 'Marcado como lançado.'); },
+  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: x.l.nome, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
+  async ligar(_, b) { b.disabled = true; try { await Etq.ligar(mudouImp); toast('Impressora ligada.'); } catch (e) { toast(e.message, 6000); } mudouImp(); },
+  async pessoa(id) {
+    const pap = [...document.querySelectorAll(`[data-pap="${id}"]:checked`)].map(x => x.value), novo = id === 'novo', p = novo ? { id: $('np-id').value, nome: $('np-nome').value, pin: $('np-id').value ? '' : $('np-pin').value, papeis: pap } : { id, pin: (document.querySelector(`[data-pin="${id}"]`) || {}).value || '', papeis: pap };
+    grava('apr_configurar', 'pessoa', p, novo ? 'Pessoa junta.' : 'Guardado.');
+  },
+  etq() { grava('apr_configurar', 'etiqueta', { larg: Math.round($('e-l').value), alt: Math.round($('e-a').value) }, 'Tamanho guardado.'); },
+  async segue(v) { if (await grava('apr_configurar', 'artigo', { v, compravel: null, etiqueta: null, validade: null }, 'O artigo volta a seguir a categoria.')) { await lerArtigos(); render(); } }
+};
+document.addEventListener('click', e => { const b = e.target.closest('#apr button, #nav button'); if (!b || b.disabled) return; for (const k in b.dataset) if (A[k]) { A[k](b.dataset[k], b); return; } });
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.k) { V.r[d.k] = t.value; const c = t.closest('[data-compra]'); if (c) conta(c); const p = t.closest('[data-aprov]'); if (p) { let s = 0; pid(p.dataset.aprov).linhas.forEach(l => { const v = (num(val('aq.' + l.id, q(l.prop ?? l.ped))) || 0) * l.custo; s += v; if (l.custo) p.querySelector(`[data-vl="${l.id}"]`).textContent = `${pu(l.custo)} por ${un(l)}, cerca de ${mt(v)}`; }); p.querySelector('[data-tot]').textContent = mt(s); } }
+  else if (d.cq) { V.carr.linhas[d.cq].q = t.value; guarda(); }
+  else if ('lq' in d || 'lvD' in d || 'le' in d) { const x = V.lotes[t.closest('[data-ent]').dataset.ent][Number(d.lq ?? d.lvD ?? d.le)]; x['lq' in d ? 'q' : 'lvD' in d ? 'v' : 'n'] = t.value; }
+  else if (t.id === 'busca') { V.busca = t.value; resultados(); } else if (t.id === 'buscaDef') { V.cb = t.value; resultadosDef(); }
+  else if (t.id === 'c-nota') { V.carr.nota = t.value; guarda(); }
+});
+document.addEventListener('change', async e => {
+  const t = e.target, g = t.closest('[data-def]');
+  if (t.id === 'c-dest') V.carr.destino = t.value; else if (t.id === 'c-para') V.carr.para = t.value; else if (t.id === 'c-urg') V.carr.urgente = t.checked;
+  else if (t.id === 'np-id') return document.querySelectorAll('[data-novo]').forEach(x => x.hidden = !!t.value);
+  else if (g) { const m = g.querySelector('[data-m]').value, p = { compravel: g.querySelector('[data-c]').checked, etiqueta: g.querySelector('[data-e]').checked, validade: m ? Number(m) : null }, cat = g.dataset.def === 'cat';
+    if (await grava('apr_configurar', cat ? 'categoria' : 'artigo', { ...p, ...(cat ? { nome: S.categorias[g.dataset.id].nome } : { v: g.dataset.id }) }, 'Guardado.')) { await lerArtigos(); if (!cat) render(); } return; }
+  else return; guarda();
+});
+$('a-sair').addEventListener('click', async () => { sess.clear(); try { await sb.auth.signOut(); } catch (e) {} location.replace('entrar.html'); });
+(async () => {
+  try { const { data } = await sb.auth.getSession(); if (!data || !data.session) return U.loginUI(); } catch (e) { return U.loginUI(); }
+  await actualizar(); setInterval(() => actualizar(true), 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(true); });
+})();
+})();

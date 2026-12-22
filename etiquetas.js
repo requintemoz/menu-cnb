@@ -1,0 +1,62 @@
+/* Etiquetas da Niimbot B21: desenho e impressão por Bluetooth (Chrome no Android ou no computador), com a biblioteca aberta niimbluelib.
+   Onde não há Bluetooth na página (iPhone), a etiqueta sai pela janela de impressão ou guarda-se como imagem para a aplicação da Niimbot. */
+(function () {
+'use strict';
+const dt = d => d ? d.split('-').reverse().join('/') : '';
+let cli = null, meta = null, lib = null, ocupada = false;
+const suporta = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+const ligada = () => !!(cli && cli.isConnected());
+const carregar = () => lib ||= new Promise((ok, mal) => { if (window.niimbluelib) return ok(window.niimbluelib); const s = document.createElement('script'); s.src = 'lib/niimbluelib.js?v=0.50.1'; s.onload = () => ok(window.niimbluelib); s.onerror = () => { lib = null; mal(new Error('Não foi possível carregar a biblioteca da impressora.')); }; document.head.appendChild(s); });
+// e = { nome, entrada, validade }; a cabeça da B21 imprime 48 mm, mesmo com etiquetas de 50 mm
+function desenha(e, larg, alt, ppm) {
+  const c = document.createElement('canvas'), W = c.width = Math.round(Math.min(larg, 48) * ppm / 8) * 8, H = c.height = Math.round(alt * ppm), g = c.getContext('2d'), m = Math.round(1.5 * ppm);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.textBaseline = 'top';
+  const fonte = (n, t) => { g.font = (n ? '700 ' : '400 ') + t + 'px Arial, Helvetica, sans-serif'; }, cabe = W - 2 * m;
+  const linhas = [], base = Math.round(H * .135); // tamanho das datas
+  let t = Math.round(H * .23), nome = String(e.nome || '').replace(/^stock\s+/i, '').trim();
+  const area = H - 2 * m - 2 * base * 1.25 - m;
+  for (; ; t--) { // o maior tamanho em que o nome cabe
+    fonte(true, t); linhas.length = 0; let l = '';
+    for (const p of nome.split(/\s+/)) { const x = l ? l + ' ' + p : p; if (l && g.measureText(x).width > cabe) { linhas.push(l); l = p; } else l = x; }
+    linhas.push(l);
+    if (t <= 10 || (linhas.length * t * 1.12 <= area && linhas.every(x => g.measureText(x).width <= cabe))) break;
+  }
+  linhas.forEach((l, i) => g.fillText(l, m, m + i * t * 1.12));
+  const y = H - m - 2 * base * 1.25; g.fillRect(m, Math.round(y - m * .6), cabe, Math.max(2, Math.round(ppm / 5)));
+  [['Entrada', dt(e.entrada), false], ['Validade', e.validade ? dt(e.validade) : 'sem data', true]].forEach(([a, b, n], i) => {
+    let k = base; do { fonte(n, k); } while (g.measureText(a + '  ' + b).width > cabe && --k > 8);
+    g.textAlign = 'left'; g.fillText(a, m, y + i * base * 1.25); g.textAlign = 'right'; g.fillText(b, W - m, y + i * base * 1.25); g.textAlign = 'left';
+  });
+  return c;
+}
+async function ligar(aoMudar) {
+  if (ligada()) return true;
+  if (!suporta()) throw new Error('Este navegador não liga à impressora por Bluetooth. Use o Chrome no Android ou no computador.');
+  const N = await carregar(); cli = new N.NiimbotBluetoothClient();
+  cli.on('disconnect', () => { cli = null; aoMudar && aoMudar(); });
+  try { await cli.connect(); } catch (x) { cli = null; if (x && x.name === 'NotFoundError') throw new Error('Nenhuma impressora escolhida.'); throw new Error('Não foi possível ligar à impressora. Confirme que está acesa e que não está ligada à aplicação da Niimbot.'); }
+  meta = cli.getModelMetadata(); aoMudar && aoMudar(); return true;
+}
+// lista = [{ nome, entrada, validade, copias }]
+async function imprimir(lista, larg, alt) {
+  lista = lista.filter(e => e.copias > 0); if (!lista.length) return;
+  if (!ligada()) throw new Error('A impressora não está ligada.'); if (ocupada) throw new Error('A impressora ainda está a imprimir.');
+  ocupada = true; const N = window.niimbluelib;
+  const tarefa = cli.getPrintTaskType(); if (!tarefa) { ocupada = false; throw new Error('Modelo de impressora não reconhecido.'); }
+  const parado = cli.isHeartbeatStarted(); if (parado) cli.stopHeartbeat();
+  const job = cli.protocol.newPrintTask(tarefa, { totalPages: lista.reduce((s, e) => s + e.copias, 0), density: (meta && meta.densityDefault) || 3, labelType: N.LabelType.WithGaps, statusPollIntervalMs: 200, statusTimeoutMs: 10000 });
+  try {
+    await job.printInit();
+    for (const e of lista) { const im = N.ImageEncoder.encodeCanvas(desenha(e, larg, alt, ((meta && meta.dpi) || 203) / 25.4), N.PageColorType.SingleColor, (meta && meta.printDirection) || 'top'); await job.printPage(im, e.copias); await job.waitForPageFinished(); }
+    await job.waitForFinished();
+  } catch (x) { throw new Error('A impressão parou. Veja o papel e a tampa e tente de novo.'); }
+  finally { try { await job.printEnd(); } catch (x) {} if (parado && ligada()) cli.startHeartbeat(); ocupada = false; }
+}
+function janela(lista, larg, alt) {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0'; document.body.appendChild(f);
+  const im = lista.flatMap(e => Array(e.copias).fill(desenha(e, larg, alt, 12).toDataURL()));
+  f.contentDocument.write(`<style>@page{size:${larg}mm ${alt}mm;margin:0}body{margin:0}img{display:block;width:${Math.min(larg, 48)}mm;height:${alt}mm;margin:0 auto;break-after:page}img:last-child{break-after:auto}</style>` + im.map(s => `<img src="${s}">`).join('')); f.contentDocument.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 300);
+}
+window.Etq = { suporta, ligada, ligar, imprimir, desenha, janela, dt };
+})();
