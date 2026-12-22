@@ -84,6 +84,8 @@
     const lista = ac.acessos || [];
     const pedida = para && lista.find(a => a.url.split('/').pop() === para);
     if (pedida) { location.replace(destino(pedida.url)); return; }
+    const principal = acabouDeEntrar && ac.principal && lista.find(a => a.id === ac.principal); // supervisoras: entram logo na sua página
+    if (principal) { location.replace(destino(principal.url)); return; }
     if (acabouDeEntrar && lista.length === 1) { location.replace(destino(lista[0].url)); return; }
     el.innerHTML = `<div class="card login"><h2>Olá, ${esc(String(eu.nome).split(' ')[0])}</h2><p class="muted" style="margin:0 0 10px">${lista.length ? 'Onde quer entrar?' : 'Esta conta ainda não tem páginas atribuídas. Fale com a gerência.'}</p>
       <div class="acessos">${lista.map((a, i) => `<button class="acesso" type="button" data-i="${i}"><b>${esc(a.titulo)}</b><small>${esc(a.texto)}</small></button>`).join('')}</div>
