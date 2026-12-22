@@ -14,7 +14,7 @@
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px 32px}
 #dlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);max-width:440px;padding:20px}#dlg::backdrop{background:#0009}#dlg .row{margin-top:18px;justify-content:flex-end}#dlg .btn{min-height:44px}
 /* cores dos turnos */
-.cM{background:var(--M)!important;color:#2a1118!important}.cT{background:var(--T)!important;color:#2a1118!important}.cN{background:var(--N)!important;color:#fff!important}
+.cM{background:var(--M)!important;color:#2a1118!important}.cT{background:var(--T)!important;color:#2a1118!important}.cN{background:var(--N)!important;color:#fff!important}.cD{background:linear-gradient(90deg,var(--M) 50%,var(--T) 50%)!important;color:#2a1118!important}
 .cF,.cFE,.cA{color:var(--muted)!important;border:1px dashed var(--line)!important;background:none!important}.cX{background:var(--crit)!important;color:var(--bg)!important}.cJ{background:var(--warn-tint)!important;color:var(--warn)!important}
 /* grelha semanal */
 #g{border-collapse:separate;border-spacing:3px;width:100%;min-width:960px;table-layout:fixed}

@@ -3,8 +3,8 @@ const Eng = (() => {
   const DN = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const MN = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const FER = { '01-01': 'Ano Novo', '02-03': 'Heróis Moçambicanos', '04-07': 'Mulher Moçambicana', '05-01': 'Dia do Trabalhador', '06-25': 'Independência', '09-07': 'Dia da Vitória', '09-25': 'Forças Armadas', '10-04': 'Paz e Reconciliação', '12-25': 'Dia da Família', '12-24': 'Véspera de Natal', '12-31': 'Fim do Ano' };
-  const SH = { M: 'Manhã', T: 'Tarde', N: 'Fecho' };
-  const COD = { M: 'Manhã', T: 'Tarde', N: 'Fecho', F: 'Folga', FE: 'Férias', A: 'Ausente' };
+  const SH = { M: 'Manhã', T: 'Tarde', N: 'Fecho', D: 'Dia inteiro' };
+  const COD = { M: 'Manhã', T: 'Tarde', N: 'Fecho', D: 'Dia inteiro', F: 'Folga', FE: 'Férias', A: 'Ausente' };
   // equipas: a sala (garçons e runners) tem horas por dia; as outras têm horas fixas por turno, definidas nas regras
   const EQ = { sala: 'Sala', caixa: 'Caixas e supervisoras', cozinha: 'Cozinha', bar: 'Bar', limpeza: 'Limpeza' };
   const DEQ = { caixa: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 2, mT: 2 }, cozinha: { Mi: '07:00', Mf: '15:00', Ti: '15:00', Tf: '23:00', mM: 6, mT: 6 },
@@ -34,9 +34,10 @@ const Eng = (() => {
   function span(day, c, p, cfg) {
     let a, b; const e = eqDe(p);
     if (!SH[c]) return null;
-    if (e !== 'sala') { const q = teq(cfg, e); if (c === 'M') { a = hm(q.Mi); b = hm(q.Mf); } else { a = hm(q.Ti); b = hm(c === 'N' ? day.fecha : q.Tf); } }
+    if (e !== 'sala') { const q = teq(cfg, e); if (c === 'M') { a = hm(q.Mi); b = hm(q.Mf); } else if (c === 'D') { a = hm(q.Mi); b = hm(q.Tf); } else { a = hm(q.Ti); b = hm(c === 'N' ? day.fecha : q.Tf); } }
     else if (c === 'M') { a = hm(day.abre); b = hm(day.h.Mf); }
     else if (c === 'T') { a = hm(day.h.Ti); b = hm(day.h.Tf); }
+    else if (c === 'D') { a = hm(day.abre); b = hm(day.fecha); }
     else { a = hm(day.h.Ni); b = hm(day.fecha); }
     if (p && p.hi) { a = hm(p.hi); b = p.hf ? hm(p.hf) : hm(day.fecha); } else if (p && p.hf) b = hm(p.hf);
     if (b <= a) b += 1440;
@@ -81,7 +82,7 @@ const Eng = (() => {
       // outras equipas: mínimo de pessoas por turno, só quando a equipa já tem turnos marcados nesse dia
       Object.keys(DEQ).forEach(e => {
         const l = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDe(staff[id]) === e && SH[c]); if (!l.length) return;
-        const q = teq(cfg, e), m = l.filter(x => x[1] === 'M').length, t = l.length - m;
+        const q = teq(cfg, e), m = l.filter(x => x[1] === 'M' || x[1] === 'D').length, t = l.filter(x => x[1] !== 'M').length;
         if (m < q.mM) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${m} de manhã (mínimo ${q.mM}).` });
         if (t < q.mT) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${t} à tarde (mínimo ${q.mT}).` });
       });
