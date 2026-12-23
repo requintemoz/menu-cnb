@@ -1,0 +1,26 @@
+/* Página da cozinha: tempos do KDS. Usa as cores de estilos.css e a estrutura de supervisao.css */
+.cz-kds{display:flex;gap:8px;align-items:baseline;font-size:15px}
+.cz-kds i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ok);display:inline-block}.cz-kds i.x{background:var(--crit)}
+.cz-cats{display:grid;gap:12px;margin-top:14px}
+.cz-cat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.cz-cab{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 18px;align-items:center}
+.cz-cab h3{font-size:17px}.cz-cab .sm{color:var(--muted)}
+.cz-num{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.cz-num label{display:grid;gap:2px;font-size:13px;color:var(--muted)}
+#sup .cz-num input{width:84px;text-align:center;font-weight:700;font-size:18px}
+.cz-barra{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:10px;max-width:520px}
+.cz-barra b{background:var(--ok)}.cz-barra i{background:#d98a12}.cz-barra u{background:var(--crit);flex:1}
+.cz-leg{font-size:13px;color:var(--muted);margin-top:4px}
+.cz-prods{margin-top:12px;border-top:1px solid var(--line)}
+.cz-prod{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.cz-prod:last-child{border-bottom:0}
+.cz-prod .nm{font-size:15px}.cz-prod .nm small{display:block;color:var(--muted);font-size:13px}
+.cz-prod .cz-num input{width:70px;font-size:16px}
+.cz-prod label.chk{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink);min-height:44px}
+.cz-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cz-mud{outline:2px solid var(--sea);outline-offset:2px}
+.cz-err{color:var(--crit);font-size:14px;margin-top:6px}
+.cz-nome{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px 12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.cz-nome b{font-size:16px}.cz-nome input{width:100%}
+.cz-reg{list-style:none;padding:0;margin:10px 0 0}.cz-reg li{padding:9px 0;border-top:1px solid var(--line);font-size:15px}.cz-reg time{color:var(--muted);font-size:13px;display:block}
+@media(max-width:640px){.cz-cab,.cz-prod,.cz-nome{grid-template-columns:minmax(0,1fr)}}
