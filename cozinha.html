@@ -12,13 +12,15 @@
 <link rel="stylesheet" href="estilos.css?v=20261111e">
 <link rel="stylesheet" href="supervisao.css?v=20261222d">
 <link rel="stylesheet" href="cozinha.css?v=20261223a">
+<link rel="stylesheet" href="tema.css?v=20261224a">
+<script src="icones.js?v=20261224a" defer></script>
 <script src="lib/supabase.js"></script>
 <script src="config.js?v=20261111e"></script>
 <script src="comum.js?v=20261111e"></script>
 </head>
 <body>
 <header class="top wrap"><div class="brand"><img src="img/monograma-claro.webp" alt="" width="142" height="96"><span>Requinte CNB<small>Cozinha</small></span></div>
-  <div class="row s-quem"><span id="s-quem"></span><a href="entrar.html">Outras páginas</a><button type="button" id="s-sair">Sair</button></div></header>
+  <div class="row s-quem"><span id="s-quem" data-ic="pessoa"></span><a href="entrar.html" data-ic="voltar">Outras páginas</a><button type="button" id="s-sair" data-ic="sair">Sair</button></div></header>
 <nav id="nav" aria-label="Secções"><div>
   <button type="button" data-tab="tempos">Tempos</button><button type="button" data-tab="nomes">Nomes por associar</button><button type="button" data-tab="registo">Registo</button></div></nav>
 <main id="sup"><div id="st" role="status">A abrir...</div><div id="app"></div></main>

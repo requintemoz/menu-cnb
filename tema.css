@@ -1,0 +1,77 @@
+/* Tema "Requinte clássico" das páginas da equipa (Requinte CNB).
+   Só aparência: carrega-se depois de estilos.css e da folha de cada página.
+   Azul-escuro e dourado da marca, fundo claro, cartões com sombra suave e ícones de linha (icones.js). */
+:root{
+  --gold:#b8893a; --gold-2:#d8b46a; --gold-tint:#f5ecdb; --navy:#13283a; --navy-2:#1d3a52;
+  --bg:#f5f2ec; --surface:#ffffff; --surface2:#efeae1; --line:#e1d9cc; --muted:#5f6b75;
+  --accent:#13283a; --accent-ink:#ffffff; --accent-tint:#e6ecf1;
+  --bar:#13283a; --bar-ink:#f3ead9;
+  --r:14px;
+  --shadow:0 1px 2px rgba(19,40,58,.06),0 8px 24px rgba(19,40,58,.08);
+  --shadow-2:0 2px 4px rgba(19,40,58,.08),0 14px 34px rgba(19,40,58,.14);
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0e1923; --surface:#16242f; --surface2:#1d2e3c; --line:#2a3b4a; --muted:#a3b2bd;
+  --accent:#d8b46a; --accent-ink:#13283a; --accent-tint:#2b2a22; --gold-tint:#2b2a22; --bar:#0b141c } }
+
+body{background:var(--bg);-webkit-font-smoothing:antialiased}
+body::before{background:var(--bar)}
+
+/* barra de cima */
+.top{background:linear-gradient(180deg,var(--navy-2),var(--navy));border-bottom:2px solid var(--gold);box-shadow:0 2px 10px rgba(0,0,0,.12);padding-block:10px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{height:36px;width:auto}
+.brand small{color:var(--gold-2);opacity:1;letter-spacing:.12em}
+.s-quem{gap:6px 12px}
+.s-quem #s-quem{display:inline-flex;align-items:center;gap:6px;opacity:.95}
+.s-quem a,.s-quem button{display:inline-flex;align-items:center;gap:6px;border-radius:999px!important;padding:7px 14px!important;background:rgba(255,255,255,.08)!important;border:1px solid rgba(216,180,106,.35)!important;color:var(--bar-ink)!important;text-decoration:none;font-weight:600;font-size:14px}
+.s-quem a:hover,.s-quem button:hover{border-color:var(--gold-2)!important;background:rgba(216,180,106,.16)!important}
+
+/* separadores */
+#nav{background:var(--navy);box-shadow:inset 0 -1px 0 rgba(216,180,106,.25)}
+#nav button{display:inline-flex;align-items:center;gap:8px;border-radius:0;opacity:.82;border-bottom:3px solid transparent;transition:opacity .15s,border-color .15s}
+#nav button:hover{opacity:1}
+#nav button[aria-current]{background:transparent;color:#fff;opacity:1;border-bottom-color:var(--gold-2)}
+.tab{display:inline-flex;align-items:center;gap:6px}
+
+/* ícones */
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+#nav .ic{color:var(--gold-2)}
+.ic-chip{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--gold-tint);color:var(--gold);flex:none}
+.ic-chip .ic{width:22px;height:22px}
+
+/* cartões, títulos e botões */
+.card,.dia,#dlg{border-color:var(--line);box-shadow:var(--shadow)}
+.card{border-radius:var(--r)}
+#sup section,.cz-cat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px}
+#sup section section{box-shadow:none;border:0;padding:0;background:none}
+#sup h2,.section-title{color:var(--navy);display:flex;align-items:center;gap:10px}
+#sup h2::before,.section-title::before{content:"";width:4px;height:1em;border-radius:2px;background:var(--gold);flex:none}
+.btn{border-radius:10px;transition:background .15s,border-color .15s,box-shadow .15s}
+.btn:hover:not(:disabled){border-color:var(--gold)}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--navy-2);border-color:var(--gold);box-shadow:0 0 0 3px rgba(184,137,58,.18)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline-color:var(--gold)}
+.pill{letter-spacing:.01em}
+
+/* Entrada da equipa */
+.login{max-width:460px;margin:28px auto 0;padding:26px 24px;border-radius:18px;box-shadow:var(--shadow-2)}
+.login h2{font-family:var(--display);font-size:26px;color:var(--navy);margin-bottom:4px}
+.login .grid{display:grid;gap:14px}
+.login label{font-size:14px;font-weight:600;color:var(--muted)}
+.login input{width:100%;min-height:48px;font-size:17px;border-radius:10px;margin-top:4px}
+.login .btn.primary{min-height:50px;font-size:17px}
+.acessos{gap:12px!important;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.acesso{flex-direction:row!important;align-items:center!important;gap:14px!important;border:1px solid var(--line)!important;border-radius:14px!important;box-shadow:var(--shadow);padding:14px 16px!important;transition:transform .12s,box-shadow .12s,border-color .12s}
+.acesso:hover,.acesso:focus-visible{border-color:var(--gold)!important;box-shadow:var(--shadow-2);transform:translateY(-1px)}
+.acesso > b,.acesso > small{display:block}
+.acesso .txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.acesso b{color:var(--navy)}
+.acesso::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--gold);border-top:2px solid var(--gold);transform:rotate(45deg);flex:none}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .acesso b,:root:not([data-theme="light"]) #sup h2,:root:not([data-theme="light"]) .login h2{color:var(--ink)} }
+@media (prefers-reduced-motion: reduce){ .acesso,.btn,#nav button{transition:none}.acesso:hover{transform:none} }
+@media print{ .top,#nav{box-shadow:none;border:0} #sup section{box-shadow:none} }
+/* no computador, a lista de páginas da Entrada ocupa duas colunas */
+@media (min-width: 900px){ .login:has(.acessos){max-width:820px} }
+.troca{display:inline-flex!important;align-items:center;gap:6px}
+.top button,.top a{display:inline-flex;align-items:center;gap:6px}

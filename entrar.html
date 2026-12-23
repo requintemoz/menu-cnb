@@ -12,6 +12,8 @@
 <script src="lib/supabase.js"></script>
 <script src="config.js?v=20261111e"></script>
 <script src="comum.js?v=20261111e"></script>
+<link rel="stylesheet" href="tema.css?v=20261224a">
+<script src="icones.js?v=20261224a" defer></script>
 <style>
   .acessos{display:grid;gap:10px;margin-top:6px}
   .acesso{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);min-height:64px}
@@ -39,7 +41,7 @@
       <div class="grid"><label>Nome<br><input id="e-nome" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60"></label>
       <label>PIN<br><input id="e-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
       <button class="btn primary" id="e-go" type="button">Entrar</button><div id="e-msg" role="alert"></div>
-      <button class="troca" id="e-email" type="button">Entrar com email e palavra-passe</button></div></div>`;
+      <button class="troca" id="e-email" type="button" data-ic="email">Entrar com email e palavra-passe</button></div></div>`;
     const ultimo = (() => { try { return localStorage.getItem('cnb-ultimo-nome') || ''; } catch (e) { return ''; } })();
     if (ultimo) { document.getElementById('e-nome').value = ultimo; document.getElementById('e-pin').focus(); }
     const go = async () => {
@@ -60,7 +62,7 @@
   function formEmail() {
     el.innerHTML = `<div class="card login"><h2>Entrar com email</h2><p class="muted" style="margin:0 0 10px">Para quem tem conta com email e palavra-passe (administração).</p>
       <div class="grid"><label>Email<br><input id="e-mail" type="email" autocomplete="username"></label><label>Palavra-passe<br><input id="e-pass" type="password" autocomplete="current-password"></label>
-      <button class="btn primary" id="e-go" type="button">Entrar</button><div id="e-msg" role="alert"></div><button class="troca" id="e-pinv" type="button">Entrar com nome e PIN</button></div></div>`;
+      <button class="btn primary" id="e-go" type="button">Entrar</button><div id="e-msg" role="alert"></div><button class="troca" id="e-pinv" type="button" data-ic="pin">Entrar com nome e PIN</button></div></div>`;
     const go = async () => { const msg = document.getElementById('e-msg'); msg.textContent = '';
       const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('e-mail').value.trim(), password: document.getElementById('e-pass').value });
       if (error) { msg.textContent = 'Email ou palavra-passe incorrectos.'; return; } await entrou(true); };
@@ -82,8 +84,8 @@
     if (principal) { location.replace(destino(principal.url)); return; }
     if (acabouDeEntrar && lista.length === 1) { location.replace(destino(lista[0].url)); return; }
     el.innerHTML = `<div class="card login"><h2>Olá, ${esc(String(eu.nome).split(' ')[0])}</h2><p class="muted" style="margin:0 0 10px">${lista.length ? 'Onde quer entrar?' : 'Esta conta ainda não tem páginas atribuídas. Fale com a gerência.'}</p>
-      <div class="acessos">${lista.map((a, i) => `<button class="acesso" type="button" data-i="${i}"><b>${esc(a.titulo)}</b><small>${esc(a.texto)}</small></button>`).join('')}</div>
-      <div class="actions" style="margin-top:14px"><button class="btn ghost" id="e-sair" type="button">Sair</button></div></div>`;
+      <div class="acessos">${lista.map((a, i) => `<button class="acesso" type="button" data-i="${i}" data-id="${esc(a.id)}"><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.texto)}</small></span></button>`).join('')}</div>
+      <div class="actions" style="margin-top:14px"><button class="btn ghost" id="e-sair" type="button" data-ic="sair">Sair</button></div></div>`;
     el.querySelectorAll('.acesso').forEach(b => b.addEventListener('click', () => { location.href = destino(lista[Number(b.dataset.i)].url); }));
     document.getElementById('e-sair').addEventListener('click', sair);
   }
