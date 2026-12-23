@@ -4,10 +4,10 @@
 'use strict';
 const { sb, sess, toast: tst } = U, $ = i => document.getElementById(i);
 const esc = s => U.esc(s).replace(/'/g, '&#39;'), toast = (t, ms) => tst(esc(t), ms || 4000);
-const PAP = { requisitante: 'Pedir', armazem: 'Armazém', aprovisionista: 'Comprar e rever', aprovador: 'Aprovar' };
+const PAP = { requisitante: 'Pedir', armazem: 'Armazém', aprovisionista: 'Comprar e rever', aprovador: 'Aprovar', porcionador: 'Porcionar' };
 const EST = { pedido: ['Por tratar', 'w'], revisto: ['Por aprovar', 'w'], aprovado: ['Aprovado, em compra', 'ok'], entregue: ['Entregue', 'ok'], concluido: ['Concluído', 'ok'], rejeitado: ['Rejeitado', 'c'], anulado: ['Anulado', 'p'] };
-const S = { eu: null, config: {}, pedidos: [], artigos: [], mapa: {}, equipa: [], categorias: [], todos: null };
-const V = { tab: '', r: {}, uid: {}, lotes: {}, busca: '', ver: 'abertos', cb: '', carr: { tipo: 'transferencia', destino: 'Cozinha', linhas: {} } };
+const S = { eu: null, config: {}, pedidos: [], artigos: [], mapa: {}, equipa: [], categorias: [], todos: null, por: { pode: false, padroes: [], lotes: [], feitos: [] } };
+const V = { p: {}, pb: '', tab: '', r: {}, uid: {}, lotes: {}, busca: '', ver: 'abertos', cb: '', carr: { tipo: 'transferencia', destino: 'Cozinha', linhas: {} } };
 try { const c = JSON.parse(localStorage.getItem('cnb-pedido') || 'null'); if (c && c.linhas) V.carr = c; } catch (e) {}
 const guarda = () => { try { localStorage.setItem('cnb-pedido', JSON.stringify(V.carr)); } catch (e) {} };
 const num = t => { t = String(t ?? '').trim().replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
@@ -28,7 +28,7 @@ const linhasC = f => S.pedidos.flatMap(p => p.linhas.flatMap(l => l.compras.filt
 // ---------- dados ----------
 async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
 async function ler() {
-  const d = await rpc('apr_ler'), antes = S.config.sinc; Object.assign(S, d); S.equipa = d.equipa || []; S.categorias = d.categorias || [];
+  const [d, por] = await Promise.all([rpc('apr_ler'), rpc('apr_porcoes_ler')]), antes = S.config.sinc; Object.assign(S, d); S.por = por; S.equipa = d.equipa || []; S.categorias = d.categorias || [];
   if (!S.artigos.length || antes !== d.config.sinc) await lerArtigos();
   $('a-quem').textContent = S.eu.nome; $('st').textContent = d.config.sinc ? '' : 'Os artigos do Loyverse ainda não foram copiados.';
 }
@@ -80,13 +80,13 @@ const TABS = [
   ['pedir', 'Pedir', () => tem('requisitante') || arm() || S.eu.gestor], ['rever', 'Rever pedidos', () => tem('aprovisionista'), () => fila.rever().length],
   ['aprovar', 'Aprovar', () => tem('aprovador'), () => fila.aprovar().filter(p => p.estado === 'revisto' && !p.bloq).length + fila.visto().length],
   ['comprar', 'Comprar', () => tem('aprovisionista'), () => fila.comprar().length], ['armazem', 'Armazém', arm, () => fila.entregar().length + fila.entrar().length],
-  ['pedidos', 'Pedidos', () => true], ['entradas', 'Entradas e etiquetas', () => arm() || S.eu.gestor], ['definicoes', 'Definições', () => S.eu.gestor]];
+  ['porcoes', 'Porções', () => S.por.pode && (S.por.padroes.length || S.eu.gestor || tem('porcionador')), null, 'produtos'], ['pedidos', 'Pedidos', () => true], ['entradas', 'Entradas e etiquetas', () => arm() || S.eu.gestor], ['definicoes', 'Definições', () => S.eu.gestor]];
 const visiveis = () => TABS.filter(t => t[2]());
 function render() {
   const T = visiveis(); if (!T.some(t => t[0] === V.tab)) V.tab = (T.find(t => t[3] && t[3]()) || T[0])[0];
-  let tot = 0; $('tabs').innerHTML = T.map(([k, t, , n]) => { const c = n ? n() : 0; tot += c; return `<button type="button" data-tab="${k}"${k === V.tab ? ' aria-current="page"' : ''}>${t}${c ? `<i>${c}</i>` : ''}</button>`; }).join('');
+  let tot = 0; $('tabs').innerHTML = T.map(([k, t, , n, ic]) => { const c = n ? n() : 0; tot += c; return `<button type="button" data-tab="${k}"${ic ? ` data-ic="${ic}"` : ''}${k === V.tab ? ' aria-current="page"' : ''}>${t}${c ? `<i>${c}</i>` : ''}</button>`; }).join('');
   document.title = (tot ? '(' + tot + ') ' : '') + 'CNB | Pedidos e compras';
-  $('app').innerHTML = VISTA[V.tab](); if (V.tab === 'pedir') resultados(); if (V.tab === 'definicoes') resultadosDef(); if (V.tab === 'comprar') document.querySelectorAll('[data-compra]').forEach(conta);
+  $('app').innerHTML = VISTA[V.tab](); if (V.tab === 'pedir') resultados(); if (V.tab === 'definicoes') { resultadosDef(); resultadosPad(); } if (V.tab === 'porcoes') contaP(); if (V.tab === 'comprar') document.querySelectorAll('[data-compra]').forEach(conta);
 }
 
 const VISTA = {
@@ -132,6 +132,24 @@ const VISTA = {
         <label class="lb">Nota (se for preciso)${inp('enn.' + p.id, '', 'maxlength="300"')}</label><div class="actions"><button type="button" class="btn primary" data-entregar="${p.id}">Confirmar a entrega</button></div></div>`).join('') : vazio('Não há pedidos ao armazém.')}</section>
       <section><h2>Confirmar a entrada das compras</h2>${E.length ? E.map(entrada).join('') : vazio('Não há compras por dar entrada.')}</section>`;
   },
+  porcoes() {
+    const o = S.por, P = V.p, A1 = {}; o.padroes.forEach(x => A1[x.v] = x); const a = A1[P.v], lote = o.lotes.find(l => String(l.id) === String(P.lote || '')), L = o.padroes.filter(x => x.v === P.v), hoje = hojeS();
+    const nLote = l => `${A1[l.v].artigo}: ${qu(l.resta, A1[l.v])}, entrada de ${Etq.dt(l.entrada)}${l.validade ? ', validade ' + Etq.dt(l.validade) : ''}`, bons = o.lotes.filter(l => A1[l.v] && !(l.validade && l.validade < hoje));
+    return `<section><h2>Fazer porções</h2>${!o.padroes.length ? vazio('Ainda não há porções definidas. ' + (S.eu.gestor ? 'Defina-as em Definições, Padrões das porções.' : 'A gerência define-as em Definições.')) : `
+      <label class="lb">O que vai porcionar<select id="p-src"><option value="">Escolher</option>${bons.length ? `<optgroup label="Entradas no armazém">${bons.map(l => `<option value="l:${l.id}"${lote === l ? ' selected' : ''}>${esc(nLote(l))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Outro stock, sem entrada registada">${Object.values(A1).map(x => `<option value="v:${esc(x.v)}"${!lote && P.v === x.v ? ' selected' : ''}>${esc(x.artigo)}</option>`).join('')}</optgroup></select></label>
+      ${a ? `<div class="pd" id="p-form"><h3>${esc(a.artigo)}</h3><p class="sm muted">${lote ? 'Restam ' + qu(lote.resta, a) + ' desta entrada.' : stock(a.s, a)}</p>
+        <div class="cp">${a.peso ? '' : `<label>Unidades usadas<input data-p="qtd" value="${esc(P.qtd || '')}" ${dec}></label>`}<label>Peso bruto, antes de porcionar (kg)<input data-p="bruto" value="${esc(P.bruto || '')}" ${dec}></label></div>
+        ${L.map(x => { const y = (P.L ||= {})[x.id] || {}; return `<div class="ln ed" data-pad="${x.id}"><div><b>${esc(x.nome)}</b><br><span class="sm muted">${q(x.g)} g cada. Desperdício até ${q(x.max)}%.</span></div>
+          <div class="cx"><label class="lb">Porções<input data-pl="d" inputmode="numeric" autocomplete="off" value="${esc(y.d || '')}"></label><label class="lb">Peso total (kg)<input data-pl="kg" value="${esc(y.kg || '')}" ${dec}></label><label class="lb">Vão para<select data-pl="s">${x.val && x.frio ? '<option value="">Escolher</option>' : ''}${x.val ? `<option value="c"${y.s === 'c' ? ' selected' : ''}>Congelador (${dizP(x.val)})</option>` : ''}${x.frio ? `<option value="r"${y.s === 'r' ? ' selected' : ''}>Frigorífico (${dizP(x.frio)})</option>` : ''}</select></label><label class="lb">Validade<input type="date" class="dt" data-pl="v" min="${hoje}" value="${esc(y.v || '')}"></label></div></div>`; }).join('')}
+        <div class="cp"><label>Aproveitado para outro uso (kg), como ossos ou aparas<input data-p="aprov" value="${esc(P.aprov || '')}" ${dec}></label></div>
+        <div id="p-conta"></div><label class="ck"><input type="checkbox" id="p-conf"${P.conf ? ' checked' : ''}><span id="p-conft"></span></label>
+        <label class="lb" id="p-mot" hidden>Passa o desperdício máximo. Motivo<input data-p="motivo" maxlength="300" value="${esc(P.motivo || '')}"></label>
+        <div class="actions"><button type="button" class="btn primary" data-porcionar>Guardar e imprimir etiquetas</button><button type="button" class="btn" data-plimpa>Limpar</button></div></div>` : ''}`}</section>
+      ${o.feitos.length ? `<section><h2>Porções dos últimos 45 dias</h2>${o.feitos.map(f => `<div class="pd"><header><h3>${esc(f.nome)}</h3><span class="sm muted">n.º ${f.num}, ${quando(f.em)}, ${esc(f.por)}</span></header>
+        <p class="n sm">Bruto <b>${q(f.bruto)} kg</b>${f.peso ? '' : ` (${q(f.qtd)} un)`}, porcionado <b>${q(f.porc)} kg</b>${f.aprov ? `, aproveitado <b>${q(f.aprov)} kg</b>` : ''}, desperdício <b class="${f.acima ? 'av' : ''}">${q(f.desp)} kg (${pc(f.desp, f.bruto)})</b>.${f.motivo ? ' Motivo: ' + esc(f.motivo) : ''}</p>
+        ${f.porcoes.map(x => `<div class="ln"><div><b>${x.doses} x ${esc(x.nome)}</b><br><span class="sm muted">${q(x.kg)} kg, ${x.cons === 'c' ? 'congelador' : 'frigorífico'}, validade ${Etq.dt(x.validade)}${f.custo ? `. Cerca de ${pu(f.custo * x.kg / f.porc / x.doses)} por porção` : ''}</span></div><div class="cx"><button type="button" class="btn" data-petq="${f.id}|${x.id}">Etiquetas</button></div></div>`).join('')}
+        ${(f.meu || S.eu.gestor) && !f.lv ? `<div class="actions"><button type="button" class="btn" data-panula="${f.id}">Anular registo</button></div>` : ''}</div>`).join('')}</section>` : ''}`;
+  },
   pedidos() {
     const F = { abertos: 'Em curso', fechados: 'Terminados' }, P = S.pedidos.filter(p => ['pedido', 'revisto', 'aprovado'].includes(p.estado) === (V.ver === 'abertos'));
     return `<section><h2>Pedidos</h2><div class="seg">${Object.entries(F).map(([k, t]) => `<button type="button" class="btn" data-ver="${k}" aria-pressed="${V.ver === k}">${t}</button>`).join('')}</div>${V.ver === 'fechados' ? '<p class="sm muted">Dos últimos 45 dias.</p>' : ''}
@@ -140,11 +158,12 @@ const VISTA = {
   },
   entradas() {
     const E = linhasC(c => c.entrada).flatMap(x => x.c.lotes.filter(o => o.qtd > 0).map(o => ({ ...x, o }))).sort((a, b) => b.o.id - a.o.id), T = S.pedidos.filter(p => p.estado === 'entregue' && !p.lv);
-    const porL = E.filter(x => !x.o.lv);
+    const porL = E.filter(x => !x.o.lv), D = S.por.feitos.filter(f => f.peso && f.desp > 0 && !f.lv);
     return `<section><h2>Impressora de etiquetas</h2><p id="imp">${impressora()}</p></section>
-      ${porL.length || T.length ? `<section><h2>Por lançar no Loyverse</h2><p class="muted">Esta página ainda não escreve no Loyverse. Lance lá cada movimento e marque aqui, para o stock bater certo.</p>
+      ${porL.length || T.length || D.length ? `<section><h2>Por lançar no Loyverse</h2><p class="muted">Esta página ainda não escreve no Loyverse. Lance lá cada movimento e marque aqui, para o stock bater certo.</p>
       ${porL.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">Entrada de ${Etq.dt(x.o.entrada)}, compra n.º ${x.p.num}. SKU ${esc(x.l.sku)}</span></div><div class="cx"><span class="n"><b>+${qu(x.o.qtd, x.l)}</b></span><button type="button" class="btn" data-lv="${x.o.id}">Lançado</button></div></div>`).join('')}
-      ${T.map(p => `<div class="ln"><div><b>Armazém para ${esc(p.destino)} n.º ${p.num}</b><br><span class="sm muted">${p.linhas.filter(l => l.ent > 0).map(l => esc(l.nome) + ' ' + qu(l.ent, l)).join('; ')}</span></div><div class="cx"><button type="button" class="btn" data-lvp="${p.id}">Lançado</button></div></div>`).join('')}</section>` : ''}
+      ${T.map(p => `<div class="ln"><div><b>Armazém para ${esc(p.destino)} n.º ${p.num}</b><br><span class="sm muted">${p.linhas.filter(l => l.ent > 0).map(l => esc(l.nome) + ' ' + qu(l.ent, l)).join('; ')}</span></div><div class="cx"><button type="button" class="btn" data-lvp="${p.id}">Lançado</button></div></div>`).join('')}
+      ${D.map(f => `<div class="ln"><div><b>${esc(f.nome)}</b><br><span class="sm muted">Desperdício do porcionamento n.º ${f.num}, ${Etq.dt(f.dia)}. SKU ${esc(f.sku)}</span></div><div class="cx"><span class="n"><b>-${q(f.desp)} kg</b></span><button type="button" class="btn" data-lvd="${f.id}">Lançado</button></div></div>`).join('')}</section>` : ''}
       <section><h2>Entradas dos últimos 45 dias</h2>${E.length ? E.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">${qu(x.o.qtd, x.l)}, entrada ${Etq.dt(x.o.entrada)}, ${x.o.validade ? 'validade ' + Etq.dt(x.o.validade) : 'sem validade'}${x.c.nota ? '. ' + esc(x.c.nota) : ''}</span></div><div class="cx"><button type="button" class="btn" data-reimp="${x.o.id}">Etiqueta</button></div></div>`).join('') : vazio('Ainda não há entradas.')}</section>`;
   },
   definicoes() {
@@ -155,6 +174,9 @@ const VISTA = {
       <div class="row" style="gap:0 18px;margin-top:6px">${cx('novo', ['requisitante'])}</div><p class="sm muted">PIN de 4 a 6 algarismos para quem só pede, de 6 para quem compra, recebe ou aprova.</p><div class="actions"><button type="button" class="btn primary" data-pessoa="novo">Juntar</button></div></div></section>
       <section><h2>Etiquetas</h2><div class="cp"><label>Largura (mm)<input id="e-l" type="number" min="20" max="50" value="${S.config.etq_larg}"></label><label>Altura (mm)<input id="e-a" type="number" min="15" max="100" value="${S.config.etq_alt}"></label><button type="button" class="btn" data-etq>Guardar tamanho</button></div><div id="amostra"></div></section>
       <section><h2>Categorias</h2><p class="muted">O que se pode pedir, o que leva etiqueta e a validade proposta ao dar entrada.</p>${S.categorias.map((c, i) => linhaDef('cat', i, c.nome, c)).join('')}</section>
+      <section><h2>Padrões das porções</h2><p class="muted">Para cada produto que se porciona: nome da porção, peso, desperdício máximo e validade. Só a gerência os muda.</p>
+      ${S.por.padroes.map(x => `<div class="ln"><div><b>${esc(x.nome)}</b><br><span class="sm muted">${esc(x.artigo)}. ${q(x.g)} g, desperdício até ${q(x.max)}%${x.emb > 1 ? `, ${x.emb} por embalagem` : ''}. ${[x.val && 'Congelador ' + dizP(x.val), x.frio && 'frigorífico ' + dizP(x.frio)].filter(Boolean).join(', ')}</span></div><div class="cx"><button type="button" class="btn" data-pedita="${x.id}">Mudar</button><button type="button" class="btn" data-ptira="${x.id}">Tirar</button></div></div>`).join('')}
+      <div class="cp"><label>Juntar porção: procurar o produto de origem<input type="search" id="buscaPad" value="${esc(V.pb)}" autocomplete="off" placeholder="Por exemplo, lombo"></label></div><div id="resPad"></div></section>
       <section><h2>Excepções por artigo</h2><p class="muted">Procure um artigo para o tratar de forma diferente da sua categoria.</p><div class="cp"><label>Nome ou SKU<input type="search" id="buscaDef" value="${esc(V.cb)}" autocomplete="off"></label></div><div id="resDef"></div></section>`;
   }
 };
@@ -173,6 +195,34 @@ async function resultadosDef() {
   if (!$('resDef')) return;
   $('resDef').innerHTML = S.todos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).slice(0, 20).map(a => linhaDef('art', a.v, a.nome, { compravel: a.compra, etiqueta: a.etq, validade: a.val, frio: a.frio }, `<br><span class="sm muted">${esc(a.cat)}${a.proprio ? `. Tratado à parte. <button type="button" class="btn sm ghost" data-segue="${esc(a.v)}">Seguir a categoria</button>` : ''}</span>`)).join('') || '<p class="muted">Nenhum artigo com esse nome.</p>';
 }
+const pc = (a, b) => b > 0 ? String(Math.round(a / b * 1000) / 10).replace('.', ',') + '%' : '0%';
+// contas do porcionamento: bruto, porções, aproveitado e o que sobra como desperdício
+function contasP() {
+  const P = V.p, L = S.por.padroes.filter(x => x.v === P.v), b = num(P.bruto), ap = P.aprov ? num(P.aprov) : 0, U = L.map(x => ({ x, y: (P.L || {})[x.id] || {} })).filter(z => z.y.d || z.y.kg);
+  const kg = U.reduce((s, z) => s + (num(z.y.kg) || 0), 0), d = Math.round((b - kg - ap) * 1000) / 1000, max = Math.max(0, ...U.map(z => z.x.max)); return { b, ap, U, kg, d, max, ok: b > 0 && kg > 0 && !isNaN(ap) && d >= 0, passa: b > 0 && d / b * 100 > max };
+}
+function contaP() {
+  if (!$('p-conta')) return; const c = contasP(), cf = $('p-conf'), mau = c.b > 0 && c.kg > 0 && !c.ok;
+  $('p-conta').innerHTML = c.b > 0 && c.kg > 0 ? `<div class="tot"><span>Desperdício</span><span class="${mau || c.passa ? 'cr' : ''}">${mau ? 'Os pesos não batem certo' : q(c.d) + ' kg (' + pc(c.d, c.b) + ')'}</span></div><p class="sm muted">${mau ? 'As porções e o aproveitado pesam mais do que o bruto.' : `Bruto ${q(c.b)} kg, porções ${q(c.kg)} kg${c.ap ? `, aproveitado ${q(c.ap)} kg` : ''}. Máximo definido: ${q(c.max)}%.`}</p>` : '<p class="sm muted">Preencha o peso bruto e as porções para ver o desperdício.</p>';
+  if (!c.ok || V.p.conf !== c.d) { V.p.conf = false; cf.checked = false; } cf.disabled = !c.ok; $('p-conft').textContent = c.ok ? 'Confirmo o desperdício de ' + q(c.d) + ' kg' : 'Confirmar o desperdício'; $('p-mot').hidden = !(c.ok && c.passa);
+}
+const valP = (x, s) => { const l = S.por.lotes.find(o => String(o.id) === String(V.p.lote || '')); let d = prazo(hojeS(), s === 'c' ? x.val : s === 'r' ? x.frio : ''); if (d && l && l.validade && l.validade < d && (s === 'r' || l.cons === 'c')) d = l.validade; return d; };
+function escolheP(v, lote) { V.p = { v, lote: lote || '', L: {} }; S.por.padroes.filter(x => x.v === v).forEach(x => { const s = x.val && x.frio ? '' : x.val ? 'c' : 'r'; V.p.L[x.id] = { s, v: s ? valP(x, s) : '' }; }); }
+const etqP = (f, L) => etiquetas(L.map(x => ({ nome: x.nome, rotulo: 'Porção', entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
+async function resultadosPad() {
+  const b = chave(V.pb).split(/\s+/).filter(Boolean), el = $('resPad'); if (!b.length) { el.innerHTML = ''; return; }
+  if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); } if (!$('resPad')) return;
+  $('resPad').innerHTML = S.todos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).slice(0, 15).map(a => `<div class="ln"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${esc(a.cat)}</span></div><div class="cx"><button type="button" class="btn" data-pnovo="${esc(a.v)}">Definir porção</button></div></div>`).join('') || '<p class="muted">Nenhum artigo com esse nome.</p>';
+}
+function fichaPad(x) {
+  U.openSheet(`<h3>${x.id ? 'Mudar a porção' : 'Nova porção'}</h3><p class="muted">${esc(x.artigo)}</p><div class="cp"><label style="grid-column:1/-1">Nome da porção, como sai na etiqueta<input id="pd-n" maxlength="60" value="${esc(x.nome || '')}" placeholder="Por exemplo, Bife de lombo 200 g"></label><label>Peso de cada porção (g)<input id="pd-g" ${dec} value="${x.g ? q(x.g) : ''}"></label><label>Desperdício máximo (%)<input id="pd-x" ${dec} value="${x.max != null ? q(x.max) : ''}"></label><label>Porções por embalagem<input id="pd-e" inputmode="numeric" value="${x.emb || 1}"></label></div>
+    <p class="sm muted">Sai uma etiqueta por embalagem.</p><div class="cp" id="pd-v">${campoP('m', 'Validade no congelador', x.val)}${campoP('f', 'Validade no frigorífico', x.frio)}</div><div class="actions"><button type="button" class="btn" id="pd-c">Voltar</button><button type="button" class="btn primary" id="pd-ok">Guardar</button></div>`, () => {
+    $('pd-c').onclick = U.closeSheet;
+    $('pd-ok').onclick = async () => { const lp = k => { const n = parseInt($('pd-v').querySelector(`[data-${k}]`).value, 10); return n > 0 ? n + $('pd-v').querySelector(`[data-${k}u]`).value : ''; }, g = num($('pd-g').value), m = num($('pd-x').value), e = parseInt($('pd-e').value, 10);
+      if (!(g > 0)) return toast('Indique o peso de cada porção, em gramas.'); if (isNaN(m)) return toast('Indique o desperdício máximo, em percentagem.');
+      if (await grava('apr_porcionar', 'padrao', { id: x.id || '', v: x.v, nome: $('pd-n').value, g, max: m, emb: e > 0 ? e : 1, val: lp('m'), frio: lp('f') }, 'Porção guardada.')) { U.closeSheet(); V.pb = ''; render(); } };
+  });
+}
 const revisao = p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: <b>${qu(l.ped, l)}</b>. <span class="muted">${stock(l.s, l)}${porLancar(l)}</span></span></div><div class="cx"><label class="lb">Proposta (${un(l)})${inp('rq.' + l.id, q(l.prop ?? l.ped), dec)}</label><label class="lb">Porquê, se mudar${inp('rn.' + l.id, l.prop_nota, 'maxlength="200" style="width:200px;text-align:left"')}</label></div></div>`).join('')}
   <label class="lb">Nota para quem aprova${inp('rnn.' + p.id, p.rev_nota, 'maxlength="500"')}</label><div class="actions"><button type="button" class="btn primary" data-rever="${p.id}">Enviar para aprovação</button></div></div>`;
 const porLancar = l => { const n = linhasC((c, m) => m.v === l.v && c.entrada).flatMap(x => x.c.lotes).filter(o => !o.lv).reduce((s, o) => s + Number(o.qtd), 0); return n ? ` Entrado e por lançar no Loyverse: ${qu(n, l)}.` : ''; };
@@ -190,7 +240,7 @@ function entrada({ c, l, p }) {
     ${L.map((x, i) => `<div class="cp"><label>Entrou (${un(l)})<input data-lq="${i}" value="${esc(x.q)}" ${dec}></label>${a.val && a.frio ? `<label>Vai para<select data-ls="${i}"><option value="">Escolher</option><option value="c"${x.s === 'c' ? ' selected' : ''}>Congelador (${dizP(a.val)})</option><option value="r"${x.s === 'r' ? ' selected' : ''}>Frigorífico (${dizP(a.frio)})</option></select></label>` : ''}<label>Validade<input type="date" data-lv-d="${i}" min="${hojeS()}" value="${esc(x.v)}"></label><label>Etiquetas a imprimir<input type="number" min="0" max="200" data-le="${i}" value="${esc(x.n ?? (a.etq ? 1 : 0))}"></label>${i ? `<button type="button" class="btn" data-ltira="${i}">Tirar esta data</button>` : ''}</div>`).join('')}
     <p class="sm muted">Se a embalagem trouxer data do fabricante, vale a que acabar primeiro.</p>
     <label class="lb" style="margin-top:8px">Se entrou uma quantidade diferente, porquê${inp('ne.' + c.id, '', 'maxlength="300"')}</label>
-    <div class="actions"><button type="button" class="btn primary" data-entrada="${c.id}">Confirmar a entrada</button><button type="button" class="btn" data-lmais="${c.id}">Outra data de validade</button><button type="button" class="btn" data-anc="${c.id}">Corrigir a compra</button></div></div>`;
+    <div class="actions"><button type="button" class="btn primary" data-entrada="${c.id}">Confirmar a entrada</button>${S.por.padroes.some(x => x.v === l.v) ? `<button type="button" class="btn" data-entporc="${c.id}">Confirmar e porcionar</button>` : ''}<button type="button" class="btn" data-lmais="${c.id}">Outra data de validade</button><button type="button" class="btn" data-anc="${c.id}">Corrigir a compra</button></div></div>`;
 }
 function situacao(l, p) {
   if (p.tipo === 'transferencia') return `Pedido <b>${qu(l.ped, l)}</b>${l.ent != null ? `, entregue <b class="${l.ent !== l.ped ? 'av' : ''}">${qu(l.ent, l)}</b>` : ''}`;
@@ -252,11 +302,28 @@ const A = {
     if (await grava('apr_compra', 'comprar', { fornecedor: val('co.forn'), factura: val('co.fact'), compras: L }, 'Compra registada. Confirme a entrada no separador Armazém.')) { ['cq.', 'cv.', 'cm.', 'co.'].forEach(limpa); L.forEach(x => delete V.uid['c' + x.linha]); render(); }
   },
   lmais(id) { V.lotes[id].push({ q: '', v: '' }); render(); }, ltira(i, b) { V.lotes[b.closest('[data-ent]').dataset.ent].splice(Number(i), 1); render(); },
-  async entrada(id) {
-    const { l } = fila.entrar().find(x => x.c.id === id), a = S.mapa[l.v] || {}, F = V.lotes[id], L = []; for (const x of F) { const n = num(x.q); if (isNaN(n)) return toast('Escreva a quantidade que entrou.'); if (a.val && a.frio && n > 0 && !x.v) return toast('Escolha se vai para o congelador ou para o frigorífico, ou escreva a validade.'); L.push({ qtd: n, validade: x.v || '' }); }
+  async entrada(id, _, porc) {
+    const { l } = fila.entrar().find(x => x.c.id === id), a = S.mapa[l.v] || {}, F = V.lotes[id], L = []; for (const x of F) { const n = num(x.q); if (isNaN(n)) return toast('Escreva a quantidade que entrou.'); if (a.val && a.frio && n > 0 && !x.v) return toast('Escolha se vai para o congelador ou para o frigorífico, ou escreva a validade.'); L.push({ qtd: n, validade: x.v || '', cons: x.s || (!x.v ? '' : a.val && !a.frio ? 'c' : a.frio && !a.val ? 'r' : '') }); }
     const r = await grava('apr_compra', 'entrada', { compra: id, nota: val('ne.' + id), lotes: L }, 'Entrada confirmada.'); if (!r) return;
-    delete V.lotes[id]; delete V.r['ne.' + id]; etiquetas(r.lotes.map((o, i) => ({ nome: l.nome, entrada: o.entrada, validade: o.validade, copias: o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0 })));
+    delete V.lotes[id]; delete V.r['ne.' + id];
+    if (porc) { const o = r.lotes.find(k => k.qtd > 0); if (o) { escolheP(l.v, o.id); V.tab = 'porcoes'; render(); scrollTo(0, 0); } return; }
+    etiquetas(r.lotes.map((o, i) => ({ nome: l.nome, entrada: o.entrada, validade: o.validade, copias: o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0 })));
   },
+  entporc(id, b) { return A.entrada(id, b, true); },
+  async porcionar() {
+    const P = V.p, c = contasP(), a = S.por.padroes.find(x => x.v === P.v); if (!(c.b > 0)) return toast('Escreva o peso bruto, em kg.'); if (!a.peso && !(num(P.qtd) > 0)) return toast('Escreva quantas unidades usou.');
+    if (!c.U.length) return toast('Escreva quantas porções fez.'); if (isNaN(c.ap)) return toast('O peso aproveitado não é válido.');
+    for (const { x, y } of c.U) { if (!/^[1-9]\d*$/.test(String(y.d || '').trim())) return toast('Falta o número de porções de ' + x.nome + '.'); if (!(num(y.kg) > 0)) return toast('Falta o peso das porções de ' + x.nome + '.'); if (!y.s) return toast('Escolha congelador ou frigorífico em ' + x.nome + '.'); if (!y.v) return toast('Falta a validade de ' + x.nome + '.'); }
+    if (!c.ok) return toast('As porções e o aproveitado pesam mais do que o bruto. Confira os pesos.'); if (V.p.conf !== c.d) return toast('Confirme o desperdício de ' + q(c.d) + ' kg.'); if (c.passa && String(P.motivo || '').trim().length < 3) return toast('O desperdício passa o máximo. Escreva o motivo.');
+    const L = c.U.map(({ x, y }) => ({ nome: x.nome, emb: x.emb, doses: Number(y.d), validade: y.v })), r = await grava('apr_porcionar', 'porcionar', { id: P.id ||= crypto.randomUUID(), v: P.v, lote: P.lote || '', qtd: a.peso ? c.b : num(P.qtd), bruto: c.b, aproveitado: c.ap, desperdicio: c.d, motivo: c.passa ? P.motivo : '', porcoes: c.U.map(({ x, y }) => ({ padrao: x.id, doses: Number(y.d), kg: num(y.kg), cons: y.s, validade: y.v })) }, 'Porções guardadas.');
+    if (r) { V.p = {}; render(); etqP({ dia: r.dia || hojeS() }, L); }
+  },
+  plimpa() { V.p = {}; render(); },
+  petq(k) { const [i, j] = k.split('|'), f = S.por.feitos.find(x => x.id === i); etqP(f, f.porcoes.filter(x => String(x.id) === j)); },
+  panula(id) { const f = S.por.feitos.find(x => x.id === id); pergunta('Anular o porcionamento n.º ' + f.num + '?', 'A quantidade volta a ficar disponível para porcionar. Deite fora as etiquetas já impressas.', 'Anular', () => grava('apr_porcionar', 'anular', { id }, 'Registo anulado.')); },
+  lvd(id) { grava('apr_porcionar', 'loyverse', { id }, 'Marcado como lançado.'); },
+  pnovo(v) { const a = S.todos.find(x => x.v === v); fichaPad({ v, artigo: a.nome, val: a.val, frio: a.frio }); }, pedita(id) { fichaPad(S.por.padroes.find(x => x.id === id)); },
+  ptira(id) { const x = S.por.padroes.find(k => k.id === id); pergunta('Tirar a porção ' + x.nome + '?', 'Deixa de se poder escolher. O que já foi feito fica no histórico.', 'Tirar', () => grava('apr_porcionar', 'tirar_padrao', { id }, 'Porção tirada.')); },
   anc(id) { pergunta('Corrigir esta compra?', 'O registo é apagado e o artigo volta à lista de compras, para o escrever de novo.', 'Corrigir', () => grava('apr_compra', 'anular_compra', { compra: id }, 'O artigo voltou à lista de compras.')); },
   lv(id) { grava('apr_compra', 'loyverse', { feito: true, entradas: [id] }, 'Marcado como lançado.'); }, lvp(id) { grava('apr_compra', 'loyverse', { feito: true, pedidos: [id] }, 'Marcado como lançado.'); },
   reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: x.l.nome, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
@@ -274,6 +341,10 @@ document.addEventListener('input', e => {
   if (d.k) { V.r[d.k] = t.value; const c = t.closest('[data-compra]'); if (c) conta(c); const p = t.closest('[data-aprov]'); if (p) { let s = 0; pid(p.dataset.aprov).linhas.forEach(l => { const v = (num(val('aq.' + l.id, q(l.prop ?? l.ped))) || 0) * l.custo; s += v; if (l.custo) p.querySelector(`[data-vl="${l.id}"]`).textContent = `${pu(l.custo)} por ${un(l)}, cerca de ${mt(v)}`; }); p.querySelector('[data-tot]').textContent = mt(s); } }
   else if (d.cq) { V.carr.linhas[d.cq].q = t.value; guarda(); }
   else if ('lq' in d || 'lvD' in d || 'le' in d) { const x = V.lotes[t.closest('[data-ent]').dataset.ent][Number(d.lq ?? d.lvD ?? d.le)]; x['lq' in d ? 'q' : 'lvD' in d ? 'v' : 'n'] = t.value; }
+  else if (d.p) { V.p[d.p] = t.value; contaP(); }
+  else if (d.pl && d.pl !== 's') { const id = t.closest('[data-pad]').dataset.pad, y = (V.p.L ||= {})[id] ||= {}; y[d.pl] = t.value; if (d.pl === 'kg') y.m = !!t.value; // peso escrito à mão: deixa de seguir o número de porções
+    if (d.pl === 'd' && !y.m) { const n = num(t.value), x = S.por.padroes.find(k => k.id === id); y.kg = n > 0 ? q(n * x.g / 1000) : ''; t.closest('[data-pad]').querySelector('[data-pl="kg"]').value = y.kg; } contaP(); }
+  else if (t.id === 'buscaPad') { V.pb = t.value; resultadosPad(); }
   else if (t.id === 'busca') { V.busca = t.value; resultados(); } else if (t.id === 'buscaDef') { V.cb = t.value; resultadosDef(); }
   else if (t.id === 'c-nota') { V.carr.nota = t.value; guarda(); }
 });
@@ -281,6 +352,9 @@ document.addEventListener('change', async e => {
   const t = e.target, g = t.closest('[data-def]');
   if (t.id === 'c-dest') V.carr.destino = t.value; else if (t.id === 'c-para') V.carr.para = t.value; else if (t.id === 'c-urg') V.carr.urgente = t.checked;
   else if (t.dataset.ls) { const e = t.closest('[data-ent]').dataset.ent, x = V.lotes[e][Number(t.dataset.ls)], a = S.mapa[fila.entrar().find(o => o.c.id === e).l.v]; x.s = t.value; x.v = t.value ? prazo(hojeS(), t.value === 'c' ? a.val : a.frio) : ''; return render(); }
+  else if (t.id === 'p-src') { const [k, x] = [t.value[0], t.value.slice(2)]; if (!k) V.p = {}; else if (k === 'l') escolheP(S.por.lotes.find(l => String(l.id) === x).v, x); else escolheP(x); return render(); }
+  else if (t.id === 'p-conf') { V.p.conf = t.checked ? contasP().d : false; return; }
+  else if (t.dataset.pl === 's') { const e = t.closest('[data-pad]'), x = S.por.padroes.find(k => k.id === e.dataset.pad), y = (V.p.L ||= {})[x.id] ||= {}; y.s = t.value; y.v = valP(x, y.s); e.querySelector('[data-pl="v"]').value = y.v; return; }
   else if (t.id === 'np-id') return document.querySelectorAll('[data-novo]').forEach(x => x.hidden = !!t.value);
   else if (g) { const lp = k => { const n = parseInt(g.querySelector(`[data-${k}]`).value, 10); return n > 0 ? n + g.querySelector(`[data-${k}u]`).value : null; }, p = { compravel: g.querySelector('[data-c]').checked, etiqueta: g.querySelector('[data-e]').checked, validade: lp('m'), frio: lp('f') }, cat = g.dataset.def === 'cat';
     if (await grava('apr_configurar', cat ? 'categoria' : 'artigo', { ...p, ...(cat ? { nome: S.categorias[g.dataset.id].nome } : { v: g.dataset.id }) }, 'Guardado.')) { await lerArtigos(); if (!cat) render(); } return; }

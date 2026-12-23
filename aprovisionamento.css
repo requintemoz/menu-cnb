@@ -6,18 +6,18 @@
 #apr{max-width:1100px;margin:auto;padding:4px max(16px,2.5vw) 110px}#st{padding:14px 0;font-weight:600}#st:empty{display:none}
 #apr section{margin:20px 0 30px}#apr h2{font-family:var(--display);font-weight:500;font-size:22px;line-height:1.2;margin:0}#apr h3{font-size:17px;font-weight:700;margin:0}#apr p{margin:4px 0 0}
 #apr .btn,.sheet .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}#apr .btn.primary,.sheet .btn.primary{color:var(--accent-ink)}
-#apr input:not([type=checkbox]),#apr select,#apr textarea,.sheet input,.sheet textarea{min-height:44px;font-size:16px;max-width:100%}
+#apr input:not([type=checkbox]),#apr select,#apr textarea,.sheet input,.sheet select,.sheet textarea{min-height:44px;font-size:16px;max-width:100%}
 input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--accent)}
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#apr .seg .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 14px;margin-top:12px;align-items:end}.cp label,.lb{display:grid;gap:3px;font-size:14px;color:var(--muted)}.cp input:not([type=checkbox]),.cp select{width:100%}
 .ck{display:flex!important;align-items:center;gap:9px!important;min-height:44px;font-size:15px!important;color:var(--ink)!important}
-.sm{font-size:14px}.av{color:var(--warn);font-weight:600}.cr{color:var(--crit);font-weight:600}
+#p-src{width:100%;min-width:0}.lb,.cp label{min-width:0;grid-template-columns:minmax(0,1fr)}.ck{grid-template-columns:none}.sm{font-size:14px}.av{color:var(--warn);font-weight:600}.cr{color:var(--crit);font-weight:600}
 .pd{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}.pd>header{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between}
 .pill.p{background:var(--surface2);color:var(--ink)}.pill.w{background:var(--warn-tint);color:var(--warn)}.pill.c{background:var(--crit-tint);color:var(--crit)}
 .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;border-top:1px solid var(--line);padding:11px 0}.pd>.ln:first-of-type{margin-top:10px}.ln>div{min-width:0;overflow-wrap:anywhere}
-.ln .cx{display:flex;gap:8px;align-items:end;flex-wrap:wrap;justify-content:flex-end}.ln .lb input{width:108px;text-align:right}.ln .lg{grid-column:1/-1;display:grid}.ln .lg input{width:100%;text-align:left}
+.ln .cx{display:flex;gap:8px;align-items:end;flex-wrap:wrap;justify-content:flex-end}.ln .lb select{max-width:210px}.ln .lb input.dt{width:150px;text-align:left}.ln .lb input{width:108px;text-align:right}.ln .lg{grid-column:1/-1;display:grid}.ln .lg input{width:100%;text-align:left}
 .n b{font-variant-numeric:tabular-nums}.tot{display:flex;justify-content:space-between;gap:12px;border-top:2px solid var(--ink);padding-top:10px;font-weight:700}
 .fixo{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:10px max(16px,2.5vw) calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:8}
 .etq{border:1px solid var(--line);background:#fff;max-width:100%;height:auto;display:block;margin:12px 0}
-.pz{display:flex;gap:4px}#apr .pz input{width:70px}#apr .pz select{padding:8px 4px}.gr{display:grid;gap:8px 14px;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:15px}
+.pz{display:flex;gap:4px}#apr .pz input,.sheet .pz input{width:70px}#apr .pz select,.sheet .pz select{padding:8px 4px}.gr{display:grid;gap:8px 14px;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:15px}
 @media(max-width:640px){.a-quem span{display:none}.gr{grid-template-columns:1fr 1fr}.gr>:first-child{grid-column:1/-1}.ln.ed{grid-template-columns:minmax(0,1fr)}.ln.ed .cx{justify-content:flex-start}}
