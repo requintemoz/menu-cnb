@@ -177,7 +177,7 @@ const VISTA = {
       <section><h2>Padrões das porções</h2><p class="muted">Para cada produto que se porciona: nome da porção, peso, desperdício máximo e validade. Só a gerência os muda.</p>
       ${S.por.padroes.map(x => `<div class="ln"><div><b>${esc(x.nome)}</b><br><span class="sm muted">${esc(x.artigo)}. ${q(x.g)} g, desperdício até ${q(x.max)}%${x.emb > 1 ? `, ${x.emb} por embalagem` : ''}. ${[x.val && 'Congelador ' + dizP(x.val), x.frio && 'frigorífico ' + dizP(x.frio)].filter(Boolean).join(', ')}</span></div><div class="cx"><button type="button" class="btn" data-pedita="${x.id}">Mudar</button><button type="button" class="btn" data-ptira="${x.id}">Tirar</button></div></div>`).join('')}
       <div class="cp"><label>Juntar porção: procurar o produto de origem<input type="search" id="buscaPad" value="${esc(V.pb)}" autocomplete="off" placeholder="Por exemplo, lombo"></label></div><div id="resPad"></div></section>
-      <section><h2>Excepções por artigo</h2><p class="muted">Procure um artigo para o tratar de forma diferente da sua categoria.</p><div class="cp"><label>Nome ou SKU<input type="search" id="buscaDef" value="${esc(V.cb)}" autocomplete="off"></label></div><div id="resDef"></div></section>`;
+      <section><h2>Excepções por artigo</h2><p class="muted">Procure um artigo para o tratar de forma diferente da sua categoria ou para mudar o nome que sai na etiqueta.</p><div class="cp"><label>Nome ou SKU<input type="search" id="buscaDef" value="${esc(V.cb)}" autocomplete="off"></label></div><div id="resDef"></div></section>`;
   }
 };
 const linhaDef = (t, k, nome, c, extra) => `<div class="gr" data-def="${t}" data-id="${esc(k)}"><div>${esc(nome)}${extra || ''}</div><label class="ck"><input type="checkbox" data-c${c.compravel ? ' checked' : ''}>Compra-se</label><label class="ck"><input type="checkbox" data-e${c.etiqueta ? ' checked' : ''}>Etiqueta</label>${campoP('m', 'Congelado ou seco', c.validade)}${campoP('f', 'Refrigerado', c.frio)}</div>`;
@@ -189,11 +189,11 @@ function resultados() {
     : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos e outros artigos compostos não se podem pedir.</p>';
 }
 async function resultadosDef() {
-  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', entrada: hojeS(), validade: prazo(hojeS(), '6m') }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
+  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', g: 850, entrada: hojeS(), validade: prazo(hojeS(), '6m') }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
   const b = chave(V.cb).split(/\s+/).filter(Boolean); if (!b.length) { $('resDef').innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); }
   if (!$('resDef')) return;
-  $('resDef').innerHTML = S.todos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).slice(0, 20).map(a => linhaDef('art', a.v, a.nome, { compravel: a.compra, etiqueta: a.etq, validade: a.val, frio: a.frio }, `<br><span class="sm muted">${esc(a.cat)}${a.proprio ? `. Tratado à parte. <button type="button" class="btn sm ghost" data-segue="${esc(a.v)}">Seguir a categoria</button>` : ''}</span>`)).join('') || '<p class="muted">Nenhum artigo com esse nome.</p>';
+  $('resDef').innerHTML = S.todos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).slice(0, 20).map(a => linhaDef('art', a.v, a.nome, { compravel: a.compra, etiqueta: a.etq, validade: a.val, frio: a.frio }, `<br><span class="sm muted">${esc(a.cat)}${a.proprio ? `. Tratado à parte. <button type="button" class="btn sm ghost" data-segue="${esc(a.v)}">Seguir a categoria</button>` : ''}</span>`) + `<div class="ln ed" style="border:0;padding-top:0"><label class="lb lg" style="grid-column:auto">Nome na etiqueta<input maxlength="60" value="${esc(a.etn || '')}" placeholder="${esc(Etq.limpo(a.nome))}"></label><div class="cx"><button type="button" class="btn" data-etnome="${esc(a.v)}">Guardar nome</button></div></div>`).join('') || '<p class="muted">Nenhum artigo com esse nome.</p>';
 }
 const pc = (a, b) => b > 0 ? String(Math.round(a / b * 1000) / 10).replace('.', ',') + '%' : '0%';
 // contas do porcionamento: bruto, porções, aproveitado e o que sobra como desperdício
@@ -208,7 +208,7 @@ function contaP() {
 }
 const valP = (x, s) => { const l = S.por.lotes.find(o => String(o.id) === String(V.p.lote || '')); let d = prazo(hojeS(), s === 'c' ? x.val : s === 'r' ? x.frio : ''); if (d && l && l.validade && l.validade < d && (s === 'r' || l.cons === 'c')) d = l.validade; return d; };
 function escolheP(v, lote) { V.p = { v, lote: lote || '', L: {} }; S.por.padroes.filter(x => x.v === v).forEach(x => { const s = x.val && x.frio ? '' : x.val ? 'c' : 'r'; V.p.L[x.id] = { s, v: s ? valP(x, s) : '' }; }); }
-const etqP = (f, L) => etiquetas(L.map(x => ({ nome: x.nome, rotulo: 'Porção', entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
+const etqP = (f, L) => etiquetas(L.map(x => ({ nome: Etq.limpo(x.nome), g: Math.round(x.kg * 1000 / x.doses * (x.emb || 1)), rotulo: 'Porção', entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
 async function resultadosPad() {
   const b = chave(V.pb).split(/\s+/).filter(Boolean), el = $('resPad'); if (!b.length) { el.innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); } if (!$('resPad')) return;
@@ -257,17 +257,26 @@ function conta(el) {
 }
 
 // ---------- etiquetas ----------
-const impressora = () => !Etq.suporta() ? 'Neste aparelho a página não liga à impressora por Bluetooth. Use o Chrome no Android ou no computador, ou guarde a etiqueta como imagem.' : Etq.ligada() ? '<span class="pill ok">Ligada</span> As etiquetas saem sozinhas ao confirmar a entrada.' : 'Desligada. <button type="button" class="btn" data-ligar>Ligar a Niimbot B21</button>';
+const impressora = () => !Etq.suporta() ? 'Neste aparelho a página não liga à impressora por Bluetooth. Use o Chrome no Android ou no computador, ou guarde a etiqueta como imagem.' : Etq.ligada() ? '<span class="pill ok">Ligada</span> Pronta a imprimir.' : 'Desligada. <button type="button" class="btn" data-ligar>Ligar a Niimbot B21</button>';
 const mudouImp = () => { if ($('imp')) $('imp').innerHTML = impressora(); };
-async function etiquetas(l) {
-  l = l.filter(e => e.copias > 0); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config, n = l.reduce((s, e) => s + e.copias, 0);
-  const sai = async () => { toast('A imprimir...', 30000); await Etq.imprimir(l, w, h); toast(n === 1 ? 'Etiqueta impressa.' : n + ' etiquetas impressas.'); U.closeSheet(); };
-  if (Etq.ligada()) try { return await sai(); } catch (e) { toast(e.message, 6000); }
-  U.openSheet(`<h3>${n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'}</h3><div id="ex"></div><p id="em" class="cr" role="alert"></p><div class="actions">${Etq.suporta() ? '<button type="button" class="btn primary" id="e1">Ligar a B21 e imprimir</button>' : ''}<button type="button" class="btn" id="e2">Janela de impressão</button><button type="button" class="btn" id="e3">Guardar imagem</button><button type="button" class="btn" id="e4">Fechar</button></div>`, () => {
-    l.slice(0, 3).forEach(e => { const c = Etq.desenha(e, w, h, 8); c.className = 'etq'; $('ex').appendChild(c); });
-    if ($('e1')) $('e1').onclick = async () => { $('e1').disabled = true; $('em').textContent = ''; try { await Etq.ligar(mudouImp); await sai(); } catch (e) { if ($('em')) { $('em').textContent = e.message; $('e1').disabled = false; } } };
-    $('e2').onclick = () => Etq.janela(l, w, h); $('e4').onclick = U.closeSheet;
-    $('e3').onclick = () => l.forEach((e, i) => { const a = document.createElement('a'); a.href = Etq.desenha(e, w, h, 12).toDataURL('image/png'); a.download = 'etiqueta_' + chave(e.nome).replace(/[^a-z0-9]+/g, '_') + (i ? '_' + (i + 1) : '') + '.png'; a.click(); });
+const gramas = t => { t = String(t ?? '').trim(); return num(/^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, '') : t); }; // 1.250 ou 1,250 são mil duzentos e cinquenta gramas
+const nomeEtq = l => (S.mapa[l.v] || {}).etn || Etq.limpo(l.nome);
+// l = [{ nome, entrada, validade, rotulo, copias, g }]. Antes de imprimir mostra-se sempre a etiqueta, para pôr o peso (e, se for preciso, várias embalagens com pesos diferentes)
+function etiquetas(l) {
+  l = l.filter(e => e.copias > 0).map(e => ({ ...e, P: [{ g: e.g ? q(e.g) : '', n: e.copias }] })); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config;
+  const conta = () => l.reduce((s, e) => s + e.P.reduce((t, p) => t + p.n, 0), 0), et = (e, p) => ({ nome: e.nome, entrada: e.entrada, validade: e.validade, rotulo: e.rotulo, g: gramas(p.g) || 0, copias: p.n }), titulo = () => { const n = conta(); $('et').textContent = n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'; };
+  const ver = i => { const c = Etq.desenha(et(l[i], l[i].P[l[i].u || 0] || l[i].P[0]), w, h, 8), k = $('ex' + i); c.className = 'etq'; k.innerHTML = ''; k.appendChild(c); };
+  const linhas = i => l[i].P.map((p, j) => `<div class="cp ep"><label>Peso (gramas)<input data-eg="${i},${j}" value="${esc(p.g)}" ${dec} placeholder="Por exemplo, 850"></label><label>Etiquetas<input type="number" min="0" max="200" data-en="${i},${j}" value="${p.n}"></label>${j ? `<button type="button" class="btn" data-ex="${i},${j}">Tirar</button>` : ''}</div>`).join('');
+  const lista = () => { const L = l.flatMap(e => e.P.map(p => ({ e, p }))); for (const { e, p } of L) if (p.n > 0 && String(p.g).trim() && !(gramas(p.g) > 0 && gramas(p.g) <= 100000)) { $('em').textContent = 'O peso de ' + e.nome + ' não é válido. Escreva só o número, em gramas.'; return null; }
+    if (l.some(e => e.nome.trim().length < 2)) { $('em').textContent = 'Falta o nome na etiqueta.'; return null; } const R = L.filter(x => x.p.n > 0).map(x => et(x.e, x.p)); if (!R.length) { $('em').textContent = 'Indique quantas etiquetas quer.'; return null; } $('em').textContent = ''; return R; };
+  U.openSheet(`<div id="etqf"><h3 id="et"></h3>${l.map((e, i) => `<div class="eb"><div class="ev" id="ex${i}"></div><label class="lb">Nome na etiqueta<input data-et="${i}" maxlength="60" value="${esc(e.nome)}"></label><div id="ep${i}">${linhas(i)}</div><button type="button" class="btn sm ghost" data-ea="${i}">Outra embalagem com outro peso</button></div>`).join('')}
+    <p id="em" class="cr" role="alert"></p><div class="actions">${Etq.suporta() ? `<button type="button" class="btn primary" id="e1">${Etq.ligada() ? 'Imprimir' : 'Ligar a B21 e imprimir'}</button>` : ''}<button type="button" class="btn" id="e2">Janela de impressão</button><button type="button" class="btn" id="e3">Guardar imagem</button><button type="button" class="btn" id="e4">Fechar</button></div></div>`, () => {
+    titulo(); l.forEach((e, i) => ver(i)); const F = $('etqf'), par = t => t.split(',').map(Number);
+    F.oninput = ev => { const d = ev.target.dataset; if (d.et) { l[d.et].nome = ev.target.value; ver(+d.et); } else if (d.eg) { const [i, j] = par(d.eg); l[i].P[j].g = ev.target.value; l[i].u = j; ver(i); } else if (d.en) { const [i, j] = par(d.en); l[i].P[j].n = Math.min(200, Math.max(0, Math.round(Number(ev.target.value)) || 0)); titulo(); } };
+    F.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.ea) { const i = +b.dataset.ea; l[i].P.push({ g: '', n: 1 }); $('ep' + i).innerHTML = linhas(i); titulo(); const x = $('ep' + i).querySelectorAll('[data-eg]'); x[x.length - 1].focus(); } else if (b.dataset.ex) { const [i, j] = par(b.dataset.ex); l[i].P.splice(j, 1); l[i].u = 0; $('ep' + i).innerHTML = linhas(i); ver(i); titulo(); } };
+    if ($('e1')) $('e1').onclick = async () => { const R = lista(); if (!R) return; $('e1').disabled = true; try { await Etq.ligar(mudouImp); toast('A imprimir...', 30000); await Etq.imprimir(R, w, h); toast('Impressão terminada.'); U.closeSheet(); } catch (e) { toast('A impressão não acabou.'); if ($('em')) { $('em').textContent = e.message; $('e1').disabled = false; } } };
+    $('e2').onclick = () => { const R = lista(); if (R) Etq.janela(R, w, h); }; $('e4').onclick = U.closeSheet;
+    $('e3').onclick = () => { const R = lista(); if (R) R.forEach((e, i) => { const a = document.createElement('a'); a.href = Etq.desenha(e, w, h, 12).toDataURL('image/png'); a.download = 'etiqueta_' + chave(e.nome).replace(/[^a-z0-9]+/g, '_') + (i ? '_' + (i + 1) : '') + '.png'; a.click(); }); };
   });
 }
 
@@ -307,7 +316,7 @@ const A = {
     const r = await grava('apr_compra', 'entrada', { compra: id, nota: val('ne.' + id), lotes: L }, 'Entrada confirmada.'); if (!r) return;
     delete V.lotes[id]; delete V.r['ne.' + id];
     if (porc) { const o = r.lotes.find(k => k.qtd > 0); if (o) { escolheP(l.v, o.id); V.tab = 'porcoes'; render(); scrollTo(0, 0); } return; }
-    etiquetas(r.lotes.map((o, i) => ({ nome: l.nome, entrada: o.entrada, validade: o.validade, copias: o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0 })));
+    etiquetas(r.lotes.map((o, i) => { const n = o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0; return { nome: nomeEtq(l), g: l.peso && n === 1 ? o.qtd * 1000 : 0, entrada: o.entrada, validade: o.validade, copias: n }; }));
   },
   entporc(id, b) { return A.entrada(id, b, true); },
   async porcionar() {
@@ -315,7 +324,7 @@ const A = {
     if (!c.U.length) return toast('Escreva quantas porções fez.'); if (isNaN(c.ap)) return toast('O peso aproveitado não é válido.');
     for (const { x, y } of c.U) { if (!/^[1-9]\d*$/.test(String(y.d || '').trim())) return toast('Falta o número de porções de ' + x.nome + '.'); if (!(num(y.kg) > 0)) return toast('Falta o peso das porções de ' + x.nome + '.'); if (!y.s) return toast('Escolha congelador ou frigorífico em ' + x.nome + '.'); if (!y.v) return toast('Falta a validade de ' + x.nome + '.'); }
     if (!c.ok) return toast('As porções e o aproveitado pesam mais do que o bruto. Confira os pesos.'); if (V.p.conf !== c.d) return toast('Confirme o desperdício de ' + q(c.d) + ' kg.'); if (c.passa && String(P.motivo || '').trim().length < 3) return toast('O desperdício passa o máximo. Escreva o motivo.');
-    const L = c.U.map(({ x, y }) => ({ nome: x.nome, emb: x.emb, doses: Number(y.d), validade: y.v })), r = await grava('apr_porcionar', 'porcionar', { id: P.id ||= crypto.randomUUID(), v: P.v, lote: P.lote || '', qtd: a.peso ? c.b : num(P.qtd), bruto: c.b, aproveitado: c.ap, desperdicio: c.d, motivo: c.passa ? P.motivo : '', porcoes: c.U.map(({ x, y }) => ({ padrao: x.id, doses: Number(y.d), kg: num(y.kg), cons: y.s, validade: y.v })) }, 'Porções guardadas.');
+    const L = c.U.map(({ x, y }) => ({ nome: x.nome, emb: x.emb, doses: Number(y.d), kg: num(y.kg), validade: y.v })), r = await grava('apr_porcionar', 'porcionar', { id: P.id ||= crypto.randomUUID(), v: P.v, lote: P.lote || '', qtd: a.peso ? c.b : num(P.qtd), bruto: c.b, aproveitado: c.ap, desperdicio: c.d, motivo: c.passa ? P.motivo : '', porcoes: c.U.map(({ x, y }) => ({ padrao: x.id, doses: Number(y.d), kg: num(y.kg), cons: y.s, validade: y.v })) }, 'Porções guardadas.');
     if (r) { V.p = {}; render(); etqP({ dia: r.dia || hojeS() }, L); }
   },
   plimpa() { V.p = {}; render(); },
@@ -326,7 +335,8 @@ const A = {
   ptira(id) { const x = S.por.padroes.find(k => k.id === id); pergunta('Tirar a porção ' + x.nome + '?', 'Deixa de se poder escolher. O que já foi feito fica no histórico.', 'Tirar', () => grava('apr_porcionar', 'tirar_padrao', { id }, 'Porção tirada.')); },
   anc(id) { pergunta('Corrigir esta compra?', 'O registo é apagado e o artigo volta à lista de compras, para o escrever de novo.', 'Corrigir', () => grava('apr_compra', 'anular_compra', { compra: id }, 'O artigo voltou à lista de compras.')); },
   lv(id) { grava('apr_compra', 'loyverse', { feito: true, entradas: [id] }, 'Marcado como lançado.'); }, lvp(id) { grava('apr_compra', 'loyverse', { feito: true, pedidos: [id] }, 'Marcado como lançado.'); },
-  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: x.l.nome, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
+  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: nomeEtq(x.l), g: x.l.peso ? o.qtd * 1000 : 0, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
+  async etnome(v, b) { if (await grava('apr_configurar', 'nome_etiqueta', { v, nome: b.closest('.ln').querySelector('input').value }, 'Nome da etiqueta guardado.')) { await lerArtigos(); render(); } },
   async ligar(_, b) { b.disabled = true; try { await Etq.ligar(mudouImp); toast('Impressora ligada.'); } catch (e) { toast(e.message, 6000); } mudouImp(); },
   async pessoa(id) {
     const pap = [...document.querySelectorAll(`[data-pap="${id}"]:checked`)].map(x => x.value), novo = id === 'novo', p = novo ? { id: $('np-id').value, nome: $('np-nome').value, pin: $('np-id').value ? '' : $('np-pin').value, papeis: pap } : { id, pin: (document.querySelector(`[data-pin="${id}"]`) || {}).value || '', papeis: pap }; const so = document.querySelector(`[data-so="${id}"]`); if (so) p.so = so.value;
