@@ -22,3 +22,4 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:
 .pz{display:flex;gap:4px}#apr .pz input,.sheet .pz input{width:70px}#apr .pz select,.sheet .pz select{padding:8px 4px}.gr{display:grid;gap:8px 14px;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;border-top:1px solid var(--line);padding:9px 0;font-size:15px}
 @media(max-width:640px){.a-quem span{display:none}.gr{grid-template-columns:1fr 1fr}.gr>:first-child{grid-column:1/-1}.ln.ed{grid-template-columns:minmax(0,1fr)}.ln.ed .cx{justify-content:flex-start}}
 .eb{border-top:1px solid var(--line);padding:12px 0}.ev .etq{width:200px;margin:0 0 10px}.ep{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin-top:8px}.eb .btn.ghost{margin-top:8px}
+#apr summary{cursor:pointer;min-height:32px;padding:4px 0}
