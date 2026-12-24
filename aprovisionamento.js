@@ -30,7 +30,7 @@ const linhasC = f => S.pedidos.flatMap(p => p.linhas.flatMap(l => l.compras.filt
 // ---------- dados ----------
 async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
 async function ler() {
-  const [d, por] = await Promise.all([rpc('apr_ler'), rpc('apr_porcoes_ler')]), antes = S.config.sinc; Object.assign(S, d); S.por = por; S.bar = d.eu.gestor || d.eu.sup || d.eu.papeis.includes('barman') ? await rpc('apr_bar_ler') : null; S.equipa = d.equipa || []; S.categorias = d.categorias || [];
+  const [d, por] = await Promise.all([rpc('apr_ler'), rpc('apr_porcoes_ler')]), antes = S.config.sinc; Object.assign(S, d); S.por = por; S.bar = d.eu.gestor || d.eu.sup || d.eu.papeis.includes('barman') ? await rpc('apr_bar_ler') : null; S.abertas = S.bar ? await rpc('apr_garrafas', { p_accao: 'ler' }) : []; S.equipa = d.equipa || []; S.categorias = d.categorias || [];
   if (!S.artigos.length || antes !== d.config.sinc) await lerArtigos();
   $('a-quem').textContent = S.eu.nome; $('st').textContent = d.config.sinc ? '' : 'Os artigos do Loyverse ainda não foram copiados.';
 }
@@ -85,6 +85,7 @@ const fila = {
 const TABS = [
   ['receber', 'Receber', () => fila.receber().length || tem('cozinha') || tem('barman'), () => fila.receber().length, 'presencas'],
   ['bar', 'Bar', () => !!S.bar, () => tem('barman') ? fila.minimo().length : 0, 'bar'],
+  ['abertas', 'Garrafas abertas', () => !!S.bar, () => S.abertas.filter(x => x.pode).length, 'bar'],
   ['contagem', 'Contagem do bar', () => !!S.bar, null, 'registo'],
   ['pedir', 'Pedir', () => tem('requisitante') || tem('cozinha') || tem('barman') || arm() || S.eu.gestor], ['rever', 'Rever pedidos', () => tem('aprovisionista'), () => fila.rever().length],
   ['aprovar', 'Aprovar', () => tem('aprovador'), () => fila.aprovar().filter(p => p.estado === 'revisto' && !p.bloq).length + fila.visto().length],
@@ -154,6 +155,14 @@ const VISTA = {
     <div class="seg"><button type="button" class="btn" data-bver="" aria-pressed="${!so}">Todos (${B.length})</button><button type="button" class="btn" data-bver="min" aria-pressed="${so}">Abaixo do mínimo (${F.length})</button></div>
     <div class="cp"><label>Procurar<input type="search" id="buscaBar" value="${esc(V.bb)}" autocomplete="off"></label></div>
     ${Object.entries(G).map(([g, X]) => `<h3 style="margin-top:18px">${esc(catN(g))}</h3>${X.map(x => `<div class="ln"><div><b>${esc(x.nome)}</b><br><span class="sm muted">${x.min > 0 ? `Mínimo ${qu(x.min, x)}. ` : ''}No armazém: ${x.ha ? 'há' : 'não há'}.</span></div><div class="n" style="text-align:right">${x.saldo < 0 ? '<span class="pill c">Saldo por acertar</span>' : `<b>${qu(x.saldo, x)}</b>${x.baixo ? '<br><span class="pill w">Repor</span>' : ''}`}</div></div>`).join('')}`).join('') || vazio('Nenhum artigo.')}</section>`;
+  },
+  abertas() {
+    const G = {}, P = S.abertas.filter(x => x.pode), D = {}, us = { cocktails: 'Cocktails', copo: 'Copo, cálice ou shot', ambos: 'Cocktails e copo' }; const jl = new Set(S.bar.itens.map(x => x.v)); [...S.bar.itens, ...S.artigos.filter(x => x.bar && x.ha && !jl.has(x.v))].filter(x => /^(3L|1B-08|1B-09|1B-10|9Z-01)/.test(x.cat)).sort((a, b) => a.cat < b.cat ? -1 : a.cat > b.cat ? 1 : a.nome.localeCompare(b.nome)).forEach(x => (G[x.cat] ||= []).push(x)); S.abertas.forEach(x => (D[x.dia] ||= []).push(x));
+    const est = x => ({ registada: '<span class="pill w">Por confirmar</span>', confirmada: `<span class="pill ok">Confirmada por ${esc(x.visto)}</span>`, recusada: `<span class="pill c">Recusada por ${esc(x.visto)}</span>` }[x.estado]), li = (x, b) => `<div class="ln"><div><b>${x.qtd} x ${esc(x.nome)}</b><br><span class="sm muted">${us[x.uso]}. Por ${esc(x.por)}, ${quando(x.em)}.${x.nota ? ' Motivo: ' + esc(x.nota) : ''}</span></div><div class="cx">${b}</div></div>`;
+    return `${P.length ? `<section><h2>Por confirmar</h2><p class="muted">Veja as garrafas no bar antes de confirmar.</p>${P.map(x => li(x, `<button type="button" class="btn primary" data-gconf="${x.id}">Confirmar</button><button type="button" class="btn" data-grec="${x.id}">Recusar</button>`)).join('')}</section>` : ''}
+    <section><h2>Registar garrafa aberta</h2><p class="muted">Registe no momento em que abre a garrafa. A supervisora do turno confirma.</p><div class="cp"><label>Garrafa<select id="g-v"><option value="">Escolher</option>${Object.entries(G).map(([g, X]) => `<optgroup label="${esc(catN(g))}">${X.map(x => `<option value="${esc(x.v)}"${V.r['g.v'] === x.v ? ' selected' : ''}>${esc(x.nome)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label>Quantas${inp('g.n', '1', 'inputmode="numeric" autocomplete="off"')}</label><label>Para quê<select id="g-u">${Object.entries({ '': 'Escolher', ...us }).map(([k, t]) => `<option value="${k}"${(V.r['g.u'] || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="actions"><button type="button" class="btn primary" data-gabre>Registar</button></div></section>
+    <section><h2>Registos dos últimos dias</h2>${Object.keys(D).length ? Object.entries(D).sort((a, b) => a[0] < b[0] ? 1 : -1).map(([d, X]) => `<div class="pd"><header><h3>${Etq.dt(d)}</h3><span class="sm muted">${soma(X.filter(x => x.estado !== 'recusada'), 'qtd') === 1 ? '1 garrafa' : soma(X.filter(x => x.estado !== 'recusada'), 'qtd') + ' garrafas'}</span></header>${X.map(x => li(x, est(x) + (x.meu && x.estado === 'registada' ? `<button type="button" class="btn sm" data-ganula="${x.id}">Anular</button>` : ''))).join('')}</div>`).join('') : vazio('Ainda não há garrafas registadas.')}</section>`;
   },
   contagem() {
     const C = V.ct, B = S.bar.itens, G = {}; B.forEach(x => (G[x.cat] ||= []).push(x)); const mo = (k, t) => `<button type="button" class="btn" data-mom="${k}" aria-pressed="${C.m === k}">${t}</button>`, H = S.bar.contagens;
@@ -330,6 +339,10 @@ const A = {
     const grav = async () => { try { await sb.functions.invoke('aprov-loyverse', { body: {} }); } catch (e) {} if (await grava('apr_movimento', 'contar', { id: C.id ||= crypto.randomUUID(), momento: C.m, nota: C.nota || '', linhas: L }, 'Contagem guardada.')) { V.ct = { linhas: {} }; try { localStorage.removeItem('cnb-contagem'); } catch (e) {} render(); scrollTo(0, 0); } }, f = S.bar.itens.length - L.length;
     if (f) pergunta(f === 1 ? 'Falta 1 artigo' : 'Faltam ' + f + ' artigos', 'O que não contou fica marcado como não contado, e não como zero. Para um artigo que acabou, escreva 0.', 'Guardar assim', grav); else grav();
   },
+  async gabre() { const v = V.r['g.v'], n = val('g.n', '1').trim(), uso = V.r['g.u']; if (!v) return toast('Escolha a garrafa.'); if (!/^[1-9]\d?$/.test(n)) return toast('Escreva quantas garrafas abriu.'); if (!uso) return toast('Escolha para que é a garrafa.'); if (await grava('apr_garrafas', 'abrir', { id: uid('garrafa'), v, qtd: Number(n), uso }, 'Garrafa registada. Falta a confirmação da supervisora.')) { delete V.uid.garrafa; limpa('g.'); render(); } },
+  gconf(id) { grava('apr_garrafas', 'confirmar', { id }, 'Confirmado.'); },
+  grec(id) { pergunta('Recusar este registo?', 'O barman vê o motivo.', 'Recusar', m => grava('apr_garrafas', 'recusar', { id, nota: m }, 'Registo recusado.'), 'Motivo'); },
+  ganula(id) { grava('apr_garrafas', 'anular', { id }, 'Registo anulado.'); },
   bdias() { grava('apr_configurar', 'bar_dias', { min: Math.round($('b-min').value), ideal: Math.round($('b-ideal').value) }, 'Guardado.'); },
   tab(k) { V.tab = k; render(); scrollTo(0, 0); }, ver(k) { V.ver = k; render(); },
   tipo(k) { V.carr.tipo = k; if (k === 'transferencia' && V.carr.destino === 'Armazém') V.carr.destino = 'Cozinha'; guarda(); render(); },
@@ -418,6 +431,7 @@ document.addEventListener('change', async e => {
   else if (t.id === 'p-conf') { V.p.conf = t.checked ? contasP().d : false; return; }
   else if (t.dataset.pl === 's') { const e = t.closest('[data-pad]'), x = S.por.padroes.find(k => k.id === e.dataset.pad), y = (V.p.L ||= {})[x.id] ||= {}; y.s = t.value; y.v = valP(x, y.s); e.querySelector('[data-pl="v"]').value = y.v; return; }
   else if (t.id === 'np-id') { const p = (S.escala || []).find(x => 'e:' + x.id === t.value); document.querySelectorAll('[data-novo]').forEach(x => x.hidden = !!t.value && !p); $('np-nome').value = p ? p.nome : ''; if (p) document.querySelectorAll('[data-pap="novo"]').forEach(x => x.checked = p.equipa === 'bar' ? x.value === 'barman' : /^Cozinheir/.test(p.funcao) ? ['requisitante', 'cozinha'].includes(x.value) : x.value === 'requisitante'); return; }
+  else if (t.id === 'g-v' || t.id === 'g-u') { V.r['g.' + t.id[2]] = t.value; return; }
   else if (t.dataset.ca) { (V.ct.linhas[t.dataset.ca] ||= {}).a = Number(t.value); guardaC(); return contaC(t); }
   else if (g) { const lp = k => { const n = parseInt(g.querySelector(`[data-${k}]`).value, 10); return n > 0 ? n + g.querySelector(`[data-${k}u]`).value : null; }, p = { compravel: g.querySelector('[data-c]').checked, etiqueta: g.querySelector('[data-e]').checked, validade: lp('m'), frio: lp('f') }, cat = g.dataset.def === 'cat'; if (cat) p.bar = g.querySelector('[data-b]').checked;
     if (await grava('apr_configurar', cat ? 'categoria' : 'artigo', { ...p, ...(cat ? { nome: S.categorias[g.dataset.id].nome } : { v: g.dataset.id }) }, 'Guardado.')) { await lerArtigos(); if (!cat) render(); } return; }
