@@ -164,7 +164,7 @@ const VISTA = {
       ${porL.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">Entrada de ${Etq.dt(x.o.entrada)}, compra n.º ${x.p.num}. SKU ${esc(x.l.sku)}</span></div><div class="cx"><span class="n"><b>+${qu(x.o.qtd, x.l)}</b></span><button type="button" class="btn" data-lv="${x.o.id}">Lançado</button></div></div>`).join('')}
       ${T.map(p => `<div class="ln"><div><b>Armazém para ${esc(p.destino)} n.º ${p.num}</b><br><span class="sm muted">${p.linhas.filter(l => l.ent > 0).map(l => esc(l.nome) + ' ' + qu(l.ent, l)).join('; ')}</span></div><div class="cx"><button type="button" class="btn" data-lvp="${p.id}">Lançado</button></div></div>`).join('')}
       ${D.map(f => `<div class="ln"><div><b>${esc(f.nome)}</b><br><span class="sm muted">Desperdício do porcionamento n.º ${f.num}, ${Etq.dt(f.dia)}. SKU ${esc(f.sku)}</span></div><div class="cx"><span class="n"><b>-${q(f.desp)} kg</b></span><button type="button" class="btn" data-lvd="${f.id}">Lançado</button></div></div>`).join('')}</section>` : ''}
-      <section><h2>Entradas dos últimos 45 dias</h2>${E.length ? E.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">${qu(x.o.qtd, x.l)}, entrada ${Etq.dt(x.o.entrada)}, ${x.o.validade ? 'validade ' + Etq.dt(x.o.validade) : 'sem validade'}${x.c.nota ? '. ' + esc(x.c.nota) : ''}</span></div><div class="cx"><button type="button" class="btn" data-reimp="${x.o.id}">Etiqueta</button></div></div>`).join('') : vazio('Ainda não há entradas.')}</section>`;
+      <section><h2>Entradas dos últimos 45 dias</h2>${E.length ? E.map(x => `<div class="ln"><div><b>${esc(x.l.nome)}</b><br><span class="sm muted">${qu(x.o.qtd, x.l)}, entrada ${Etq.dt(x.o.entrada)}, ${x.o.validade ? 'validade ' + Etq.dt(x.o.validade) : 'sem validade'}${x.c.ent_por ? ', registada por ' + esc(x.c.ent_por) : ''}${x.c.nota ? '. ' + esc(x.c.nota) : ''}</span></div><div class="cx"><button type="button" class="btn" data-reimp="${x.o.id}">Etiqueta</button></div></div>`).join('') : vazio('Ainda não há entradas.')}</section>`;
   },
   definicoes() {
     const G = S.equipa.filter(p => p.papeis.length), O = S.equipa.filter(p => !p.papeis.length), cx = (id, l) => Object.entries(PAP).map(([k, t]) => `<label class="ck"><input type="checkbox" data-pap="${id}" value="${k}"${l.includes(k) ? ' checked' : ''}>${t}</label>`).join('');
@@ -189,7 +189,7 @@ function resultados() {
     : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos e outros artigos compostos não se podem pedir.</p>';
 }
 async function resultadosDef() {
-  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', g: 850, entrada: hojeS(), validade: prazo(hojeS(), '6m') }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
+  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', g: 850, por: S.eu.nome, entrada: hojeS(), validade: prazo(hojeS(), '6m') }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
   const b = chave(V.cb).split(/\s+/).filter(Boolean); if (!b.length) { $('resDef').innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); }
   if (!$('resDef')) return;
@@ -208,7 +208,7 @@ function contaP() {
 }
 const valP = (x, s) => { const l = S.por.lotes.find(o => String(o.id) === String(V.p.lote || '')); let d = prazo(hojeS(), s === 'c' ? x.val : s === 'r' ? x.frio : ''); if (d && l && l.validade && l.validade < d && (s === 'r' || l.cons === 'c')) d = l.validade; return d; };
 function escolheP(v, lote) { V.p = { v, lote: lote || '', L: {} }; S.por.padroes.filter(x => x.v === v).forEach(x => { const s = x.val && x.frio ? '' : x.val ? 'c' : 'r'; V.p.L[x.id] = { s, v: s ? valP(x, s) : '' }; }); }
-const etqP = (f, L) => etiquetas(L.map(x => ({ nome: Etq.limpo(x.nome), g: Math.round(x.kg * 1000 / x.doses * (x.emb || 1)), rotulo: 'Porção', entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
+const etqP = (f, L) => etiquetas(L.map(x => ({ nome: Etq.limpo(x.nome), g: Math.round(x.kg * 1000 / x.doses * (x.emb || 1)), rotulo: 'Porção', por: f.por || S.eu.nome, entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
 async function resultadosPad() {
   const b = chave(V.pb).split(/\s+/).filter(Boolean), el = $('resPad'); if (!b.length) { el.innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); } if (!$('resPad')) return;
@@ -261,10 +261,10 @@ const impressora = () => !Etq.suporta() ? 'Neste aparelho a página não liga à
 const mudouImp = () => { if ($('imp')) $('imp').innerHTML = impressora(); };
 const gramas = t => { t = String(t ?? '').trim(); return num(/^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, '') : t); }; // 1.250 ou 1,250 são mil duzentos e cinquenta gramas
 const nomeEtq = l => (S.mapa[l.v] || {}).etn || Etq.limpo(l.nome);
-// l = [{ nome, entrada, validade, rotulo, copias, g }]. Antes de imprimir mostra-se sempre a etiqueta, para pôr o peso (e, se for preciso, várias embalagens com pesos diferentes)
+// l = [{ nome, entrada, validade, rotulo, copias, g, por }]. Antes de imprimir mostra-se sempre a etiqueta, para pôr o peso (e, se for preciso, várias embalagens com pesos diferentes)
 function etiquetas(l) {
   l = l.filter(e => e.copias > 0).map(e => ({ ...e, P: [{ g: e.g ? q(e.g) : '', n: e.copias }] })); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config;
-  const conta = () => l.reduce((s, e) => s + e.P.reduce((t, p) => t + p.n, 0), 0), et = (e, p) => ({ nome: e.nome, entrada: e.entrada, validade: e.validade, rotulo: e.rotulo, g: gramas(p.g) || 0, copias: p.n }), titulo = () => { const n = conta(); $('et').textContent = n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'; };
+  const conta = () => l.reduce((s, e) => s + e.P.reduce((t, p) => t + p.n, 0), 0), et = (e, p) => ({ nome: e.nome, entrada: e.entrada, validade: e.validade, rotulo: e.rotulo, por: e.por, g: gramas(p.g) || 0, copias: p.n }), titulo = () => { const n = conta(); $('et').textContent = n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'; };
   const ver = i => { const c = Etq.desenha(et(l[i], l[i].P[l[i].u || 0] || l[i].P[0]), w, h, 8), k = $('ex' + i); c.className = 'etq'; k.innerHTML = ''; k.appendChild(c); };
   const linhas = i => l[i].P.map((p, j) => `<div class="cp ep"><label>Peso (gramas)<input data-eg="${i},${j}" value="${esc(p.g)}" ${dec} placeholder="Por exemplo, 850"></label><label>Etiquetas<input type="number" min="0" max="200" data-en="${i},${j}" value="${p.n}"></label>${j ? `<button type="button" class="btn" data-ex="${i},${j}">Tirar</button>` : ''}</div>`).join('');
   const lista = () => { const L = l.flatMap(e => e.P.map(p => ({ e, p }))); for (const { e, p } of L) if (p.n > 0 && String(p.g).trim() && !(gramas(p.g) > 0 && gramas(p.g) <= 100000)) { $('em').textContent = 'O peso de ' + e.nome + ' não é válido. Escreva só o número, em gramas.'; return null; }
@@ -316,7 +316,7 @@ const A = {
     const r = await grava('apr_compra', 'entrada', { compra: id, nota: val('ne.' + id), lotes: L }, 'Entrada confirmada.'); if (!r) return;
     delete V.lotes[id]; delete V.r['ne.' + id];
     if (porc) { const o = r.lotes.find(k => k.qtd > 0); if (o) { escolheP(l.v, o.id); V.tab = 'porcoes'; render(); scrollTo(0, 0); } return; }
-    etiquetas(r.lotes.map((o, i) => { const n = o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0; return { nome: nomeEtq(l), g: l.peso && n === 1 ? o.qtd * 1000 : 0, entrada: o.entrada, validade: o.validade, copias: n }; }));
+    etiquetas(r.lotes.map((o, i) => { const n = o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0; return { nome: nomeEtq(l), g: l.peso && n === 1 ? o.qtd * 1000 : 0, por: S.eu.nome, entrada: o.entrada, validade: o.validade, copias: n }; }));
   },
   entporc(id, b) { return A.entrada(id, b, true); },
   async porcionar() {
@@ -335,7 +335,7 @@ const A = {
   ptira(id) { const x = S.por.padroes.find(k => k.id === id); pergunta('Tirar a porção ' + x.nome + '?', 'Deixa de se poder escolher. O que já foi feito fica no histórico.', 'Tirar', () => grava('apr_porcionar', 'tirar_padrao', { id }, 'Porção tirada.')); },
   anc(id) { pergunta('Corrigir esta compra?', 'O registo é apagado e o artigo volta à lista de compras, para o escrever de novo.', 'Corrigir', () => grava('apr_compra', 'anular_compra', { compra: id }, 'O artigo voltou à lista de compras.')); },
   lv(id) { grava('apr_compra', 'loyverse', { feito: true, entradas: [id] }, 'Marcado como lançado.'); }, lvp(id) { grava('apr_compra', 'loyverse', { feito: true, pedidos: [id] }, 'Marcado como lançado.'); },
-  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: nomeEtq(x.l), g: x.l.peso ? o.qtd * 1000 : 0, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
+  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: nomeEtq(x.l), g: x.l.peso ? o.qtd * 1000 : 0, por: x.c.ent_por, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
   async etnome(v, b) { if (await grava('apr_configurar', 'nome_etiqueta', { v, nome: b.closest('.ln').querySelector('input').value }, 'Nome da etiqueta guardado.')) { await lerArtigos(); render(); } },
   async ligar(_, b) { b.disabled = true; try { await Etq.ligar(mudouImp); toast('Impressora ligada.'); } catch (e) { toast(e.message, 6000); } mudouImp(); },
   async pessoa(id) {

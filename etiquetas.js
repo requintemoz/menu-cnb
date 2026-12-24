@@ -10,32 +10,29 @@ let cli = null, meta = null, lib = null, ocupada = false;
 const suporta = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 const ligada = () => !!(cli && cli.isConnected());
 const carregar = () => lib ||= new Promise((ok, mal) => { if (window.niimbluelib) return ok(window.niimbluelib); const s = document.createElement('script'); s.src = 'lib/niimbluelib.js?v=0.50.1'; s.onload = () => ok(window.niimbluelib); s.onerror = () => { lib = null; mal(new Error('Não foi possível carregar a biblioteca da impressora.')); }; document.head.appendChild(s); });
-// e = { nome, entrada, validade, rotulo, g }, com g = peso em gramas (0 ou vazio: a etiqueta sai sem peso); a cabeça da B21 imprime 48 mm, mesmo com etiquetas de 50 mm
+// e = { nome, entrada, validade, rotulo, g, por }, por = quem registou, com g = peso em gramas (0 ou vazio: a etiqueta sai sem peso); a cabeça da B21 imprime 48 mm, mesmo com etiquetas de 50 mm
 function desenha(e, larg, alt, ppm) {
   const c = document.createElement('canvas'), W = c.width = Math.round(Math.min(larg, 48) * ppm / 8) * 8, H = c.height = Math.round(alt * ppm), g = c.getContext('2d'), m = Math.round(1.5 * ppm);
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.textBaseline = 'top';
   const fonte = (n, t) => { g.font = (n ? '700 ' : '400 ') + t + 'px Arial, Helvetica, sans-serif'; }, cabe = W - 2 * m;
-  const linhas = [], base = Math.round(H * .135); // tamanho das datas
-  let t = Math.round(H * .23), nome = String(e.nome || '').trim().replace(/\s+/g, ' ').replace(/(\d) (kg|g|ml|l|un)\b/gi, '$1\u00a0$2'); // o número fica junto da unidade
-  const pz = e.g > 0 ? Math.round(H * .2) : 0, area = H - 2 * m - 2 * base * 1.25 - m - (pz ? pz * 1.2 + m * .6 : 0);
-  for (; ; t--) { // o maior tamanho em que o nome cabe
-    fonte(true, t); linhas.length = 0; let l = '';
-    for (const p of nome.split(' ')) { const x = l ? l + ' ' + p : p; if (l && g.measureText(x).width > cabe) { linhas.push(l); l = p; } else l = x; }
-    linhas.push(l);
-    if (t <= 10 || (linhas.length * t * 1.12 <= area && linhas.every(x => g.measureText(x).width <= cabe))) break;
+  // hierarquia (Carlos, 24/12): o nome do produto domina, depois o peso e a validade, por fim, em pequeno, a data de entrada e quem registou
+  const nome = String(e.nome || '').trim().replace(/\s+/g, ' ').replace(/(\d) (kg|g|ml|l|un)\b/gi, '$1\u00a0$2'); // o número fica junto da unidade
+  const L = [], pe = Math.round(H * .075), nl = e.g > 0 ? 2 : 1, risca = Math.max(2, Math.round(ppm / 5)); let t = Math.round(H * .34), s;
+  for (; ; t--) { // o maior tamanho em que o nome cabe; o peso e a validade nunca ficam maiores do que o nome
+    s = Math.round(Math.min(H * .15, t * .85)); fonte(true, t); L.length = 0; let l = '';
+    for (const p of nome.split(' ')) { const x = l ? l + ' ' + p : p; if (l && g.measureText(x).width > cabe) { L.push(l); l = p; } else l = x; }
+    L.push(l);
+    if (t <= 10 || (L.length * t * 1.08 <= H - 3.4 * m - nl * s * 1.15 - pe * 1.2 && L.every(x => g.measureText(x).width <= cabe))) break;
   }
-  linhas.forEach((l, i) => g.fillText(l, m, m + i * t * 1.12));
-  const y = H - m - 2 * base * 1.25;
-  if (pz) { // o peso em destaque: branco sobre preto, a toda a largura
-    const h = Math.round(pz * 1.2), py = Math.round(y - m * 1.2 - h); g.fillRect(m, py, cabe, h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let k = pz; do { fonte(true, k); } while (g.measureText(peso(e.g)).width > cabe - 2 * m && --k > 8);
-    g.fillText(peso(e.g), W / 2, py + h / 2 + pz * .04); g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'top';
-  }
-  g.fillRect(m, Math.round(y - m * .6), cabe, Math.max(2, Math.round(ppm / 5)));
-  [[e.rotulo || 'Entrada', dt(e.entrada), false], ['Validade', e.validade ? dt(e.validade) : 'sem data', true]].forEach(([a, b, n], i) => {
-    let k = base; do { fonte(n, k); } while (g.measureText(a + '  ' + b).width > cabe && --k > 8);
-    g.textAlign = 'left'; g.fillText(a, m, y + i * base * 1.25); g.textAlign = 'right'; g.fillText(b, W - m, y + i * base * 1.25); g.textAlign = 'left';
-  });
+  L.forEach((l, i) => g.fillText(l, m, m + i * t * 1.08));
+  const par = (a, b, y, ta, tb, nb) => { // legenda à esquerda, valor à direita, na mesma linha de base
+    let k = tb, w; do { fonte(false, Math.min(ta, k)); w = g.measureText(a).width; fonte(nb, k); } while (w + k * .4 + g.measureText(b).width > cabe && --k > 8);
+    g.textBaseline = 'alphabetic'; g.textAlign = 'right'; g.fillText(b, W - m, y); fonte(false, Math.min(ta, k)); g.textAlign = 'left'; g.fillText(a, m, y);
+  };
+  const y0 = H - m - pe * 1.2 - m * .6 - nl * s * 1.15, leg = Math.round(H * .085); g.fillRect(m, Math.round(y0 - m * .5), cabe, risca);
+  if (e.g > 0) par('Peso', peso(e.g), y0 + s * .95, leg, s, true);
+  par('Validade', e.validade ? dt(e.validade) : 'sem data', y0 + (nl - 1) * s * 1.15 + s * .95, leg, s, true);
+  par((e.rotulo || 'Entrada') + ' ' + dt(e.entrada), e.por ? 'Por ' + e.por : '', H - m - pe * .2, pe, pe, false);
   return c;
 }
 async function ligar(aoMudar) {
