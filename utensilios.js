@@ -1,4 +1,5 @@
-/* Utensílios e equipamentos: contagem por local, catálogo com fotografia e registo de equipamentos.
+/* Utensílios e equipamentos: contagem por local, catálogo por família, grupo, tipo e modelo, e registo de equipamentos.
+   Cada item do catálogo é um modelo (A, B, C) de um tipo, com a sua fotografia. Os desenhos dos tipos vêm de utensilios-formas.js.
    Os dados estão no Supabase (ut_ler, ut_gravar) e as fotografias no espaço "utensilios". Nada é escrito no Loyverse. */
 (function () {
 'use strict';
@@ -18,7 +19,15 @@ const inteiro = t => { t = String(t ?? '').trim(); return /^\d{1,6}$/.test(t) ? 
 const item = id => S.itens.find(i => i.id === id), tipo = id => S.tipos.find(t => t.id === id) || {}, lugar = id => S.locais.find(l => l.id === id) || {};
 const aberta = l => S.contagens.find(c => c.local === l && c.estado === 'aberta'), fechadas = l => S.contagens.filter(c => c.local === l && c.estado === 'fechada');
 const pecas = c => c ? c.linhas.reduce((s, l) => s + Number(l.qtd || 0), 0) : 0;
-const foto = (u, cls) => u ? `<img class="${cls}" loading="lazy" alt="" src="${esc(mini(u))}">` : `<span class="${cls} ut-sf">Sem fotografia</span>`;
+const FM = window.UT_FORMAS || { svg: () => '' };
+const FGEN = { copos: 'copo-agua', talheres: 'garfo', louca: 'prato-raso', mesa: 'galheteiro', bar: 'cocteleira', cozinha: 'tacho', equip: 'caixa-eq' };
+const fam = id => S.familias.find(f => f.id === id) || {};
+const desenho = (t, g) => FM.svg((t && (t.forma || FGEN[t.f])) || '', g ? 'ut-forma g' : 'ut-forma');
+const rot = i => [i.var, i.mod ? 'Modelo ' + i.mod : '', i.det].filter(Boolean).join(', ');  // o que distingue um modelo dos outros do mesmo tipo
+const foto = (u, cls, tp) => u ? `<img class="${cls}" loading="lazy" alt="" src="${esc(mini(u))}">` : `<span class="${cls} ut-sf">${tp ? desenho(tipo(tp)) : ''}<small>Sem fotografia</small></span>`;
+const procura = i => { const t = tipo(i.tipo); return chave([i.nome, i.cod, i.det, i.var, t.nome, t.g, t.usos].join(' ')); };
+const grupos = L => { const m = new Map(); L.forEach(t => { if (!m.has(t.g)) m.set(t.g, []); m.get(t.g).push(t); }); return [...m]; };
+const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 const opcoes = (lista, sel) => lista.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
 
 // ---------- dados ----------
@@ -82,7 +91,7 @@ function render() {
 }
 
 function vContagem() {
-  if (!V.local || !lugar(V.local).id) return `<section><h2>Contagem por local</h2><p class="muted">Escolha o local. Cada quantidade fica guardada logo que a escreve, por isso pode parar e continuar mais tarde, hoje ou amanhã.</p><p class="av sm" id="ut-fila"></p>
+  if (!V.local || !lugar(V.local).id) return `<section><h2>Contagem por local</h2><p class="muted">Escolha o local. Cada quantidade fica guardada logo que a escreve, por isso pode parar e continuar mais tarde, hoje ou amanhã. Confira sempre a fotografia de cada item antes de escrever a quantidade.</p><p class="av sm" id="ut-fila"></p>
     <div class="ut-locais">${S.locais.filter(l => l.activo).map(l => { const c = aberta(l.id), f = fechadas(l.id)[0];
       return `<button type="button" class="pd ut-local" data-local="${esc(l.id)}"><b>${esc(l.nome)}</b><span class="muted sm">${esc(l.resp)}${l.reserva ? ', reserva' : ''}</span>${c ? `<span class="pill w">A contar: ${c.linhas.length} ${c.linhas.length === 1 ? 'item' : 'itens'}, ${pecas(c)} peças</span>` : f ? `<span class="pill ok">Contado a ${quando(f.fec_em)}</span>` : '<span class="pill p">Por contar</span>'}</button>`; }).join('')}</div></section>`;
   const l = lugar(V.local), c = aberta(l.id), linhas = c ? c.linhas : [], fs = fechadas(l.id);
@@ -90,7 +99,7 @@ function vContagem() {
     <p class="muted">${c ? `Contagem aberta por ${esc(c.por)} a ${quando(c.em)}.` : 'Sem contagem aberta. Abre-se sozinha quando juntar o primeiro item.'}</p><p class="av sm" id="ut-fila"></p>
     <div class="seg"><button type="button" class="btn primary" data-novo="contagem">Item novo</button><button type="button" class="btn" data-juntar>Juntar do catálogo</button></div>
     ${linhas.map(x => { const i = item(x.item) || { nome: 'Item', cod: '', tipo: '' };
-      return `<div class="ln ut-ln" data-item="${esc(x.item)}"><div class="ut-it">${foto(i.foto, 'ut-mini')}<div><b>${esc(i.nome)}</b><br><span class="muted sm">${esc(i.cod)}${i.det ? ', ' + esc(i.det) : ''}</span></div></div>
+      return `<div class="ln ut-ln" data-item="${esc(x.item)}"><div class="ut-it"><button type="button" class="ut-fb" data-ver="${esc(x.item)}" aria-label="Ver a fotografia em grande">${foto(i.foto, 'ut-mini g', i.tipo)}</button><div><b>${esc(i.nome)}</b>${rot(i) ? `<br><span class="sm">${esc(rot(i))}</span>` : ''}<br><span class="muted sm">${esc(i.cod)}</span></div></div>
         <div class="cx"><label class="lb">Em bom estado<input type="number" inputmode="numeric" min="0" max="100000" data-q value="${x.qtd}"></label><label class="lb">A abater<input type="number" inputmode="numeric" min="0" max="100000" data-ab value="${x.abater || 0}"></label><button type="button" class="btn ghost sm" data-tirar>Tirar</button></div></div>`; }).join('')}
     ${linhas.length ? `<div class="tot"><span>${linhas.length} ${linhas.length === 1 ? 'item' : 'itens'}</span><span>${pecas(c)} peças em bom estado</span></div>` : ''}
     ${c && linhas.length ? (S.eu.sup ? '<p><button type="button" class="btn sea" data-fechar>Fechar a contagem deste local</button></p>' : '<p class="muted sm">A contagem é fechada por uma supervisora ou pela gerência.</p>') : ''}
@@ -98,13 +107,29 @@ function vContagem() {
 }
 
 function vCatalogo() {
-  const b = chave(V.busca), sf = S.itens.filter(i => !i.foto).length;
-  const L = S.itens.filter(i => (V.cfam === 'semfoto' ? !i.foto : !V.cfam || tipo(i.tipo).f === V.cfam) && (!b || chave(i.nome + ' ' + i.cod + ' ' + i.det).includes(b)));
-  return `<section><h2>Catálogo</h2><p class="muted">${S.itens.length} ${S.itens.length === 1 ? 'item' : 'itens'}${sf ? `, ${sf} sem fotografia` : ''}. O catálogo forma-se com a contagem.</p>
+  const b = chave(V.busca), sf = S.itens.filter(i => !i.foto).length, g = S.eu.gestor;
+  const L = S.itens.filter(i => (V.cfam === 'semfoto' ? !i.foto : !V.cfam || tipo(i.tipo).f === V.cfam) && (!b || procura(i).includes(b)));
+  const tot = i => i.saldos ? Object.values(i.saldos).reduce((s, n) => s + n, 0) : null, soma = A => A.reduce((s, i) => s + (tot(i) || 0), 0);
+  const conta = A => plural(A.length, 'modelo', 'modelos') + (g ? ', ' + plural(soma(A), 'peça', 'peças') : '');
+  const abertas = g ? S.locais.filter(l => aberta(l.id)).map(l => l.nome) : [];
+  let h = '';
+  for (const f of S.familias.filter(f => !f.eq)) {  // família > grupo > tipo > modelos
+    const If = L.filter(i => tipo(i.tipo).f === f.id); if (!If.length) continue;
+    h += `<div class="ut-fam"><h3>${esc(f.nome)}</h3><span>${conta(If)}</span></div>`;
+    for (const [gr, ts] of grupos(S.tipos.filter(t => t.f === f.id))) {
+      const Ig = If.filter(i => tipo(i.tipo).g === gr); if (!Ig.length) continue;
+      h += `<div class="ut-grp"><b>${esc(gr)}</b><span>${conta(Ig)}</span></div>`;
+      for (const t of ts) {
+        const It = Ig.filter(i => i.tipo === t.id); if (!It.length) continue;
+        h += `<div class="ut-tb" data-tipo="${esc(t.id)}"><div class="ut-th">${desenho(t)}<div><b>${esc(t.nome)}</b><br><span class="muted sm">${conta(It)}</span></div></div><div class="ut-grid">${It.map(i => `<button type="button" class="ut-card" data-ver="${esc(i.id)}">${foto(i.foto, 'ut-foto', i.tipo)}<b>${esc(i.nome)}</b>${rot(i) ? `<span class="sm">${esc(rot(i))}</span>` : ''}<span class="muted sm">${esc(i.cod)}${tot(i) != null ? ', ' + plural(tot(i), 'peça', 'peças') : ''}${i.critico ? ', crítico' : ''}</span></button>`).join('')}</div></div>`;
+      }
+    }
+  }
+  return `<section><h2>Catálogo</h2><p class="muted">${plural(S.itens.length, 'modelo', 'modelos')}${sf ? `, ${sf} sem fotografia` : ''}. Está arrumado por família, grupo e tipo; cada tipo pode ter vários modelos.${g ? ' Os totais contam as contagens fechadas.' : ''}</p>
+    ${abertas.length ? `<p class="av sm">Contagens ainda abertas, que só entram nos totais depois de fechadas: ${esc(abertas.join(', '))}.</p>` : ''}
     <div class="seg">${[['', 'Todos'], ...S.familias.filter(f => !f.eq).map(f => [f.id, f.nome]), ...(sf ? [['semfoto', 'Sem fotografia']] : [])].map(([k, t]) => `<button type="button" class="btn sm" data-cfam="${k}" aria-pressed="${V.cfam === k}">${esc(t)}</button>`).join('')}</div>
-    <p><input type="search" id="c-busca" placeholder="Procurar por nome ou código" value="${esc(V.busca)}" style="width:100%"></p>
-    <div class="ut-grid">${L.map(i => { const tot = i.saldos ? Object.values(i.saldos).reduce((s, n) => s + n, 0) : null;
-      return `<button type="button" class="ut-card" data-ver="${esc(i.id)}">${foto(i.foto, 'ut-foto')}<b>${esc(i.nome)}</b><span class="muted sm">${esc(i.cod)}${tot != null ? `, ${tot} peças` : ''}${i.critico ? ', crítico' : ''}</span></button>`; }).join('') || '<p class="muted">Nada para mostrar.</p>'}</div>
+    <p><input type="search" id="c-busca" placeholder="Procurar por nome, tipo ou código" value="${esc(V.busca)}" style="width:100%"></p>
+    ${h || '<p class="muted">Nada para mostrar.</p>'}
     <p><button type="button" class="btn" data-novo="catalogo">Item novo</button></p></section>`;
 }
 
@@ -113,7 +138,7 @@ function vEquip() {
   return `<section><h2>Equipamentos</h2><p class="muted">${S.equip.length} ${S.equip.length === 1 ? 'equipamento registado' : 'equipamentos registados'}. Registe também os que não são da Requinte, com o dono indicado.</p>
     <div class="seg">${[['', 'Todos'], ...S.locais.filter(l => l.activo).map(l => [l.id, l.nome])].map(([k, t]) => `<button type="button" class="btn sm" data-eloc="${esc(k)}" aria-pressed="${V.eloc === k}">${esc(t)}</button>`).join('')}</div>
     <p><button type="button" class="btn primary" data-eq="">Novo equipamento</button></p>
-    ${L.map(e => `<button type="button" class="pd ut-eq" data-eq="${esc(e.id)}">${foto(e.foto, 'ut-mini')}<span><b>${esc(e.cod)} ${esc(e.nome)}</b><br><span class="muted sm">${esc([e.marca, e.modelo].filter(Boolean).join(' ') || tipo(e.tipo).nome || '')}, ${esc(lugar(e.local).nome || '')}</span><br>${e.dono !== 'requinte' ? `<span class="pill w">${esc(e.dono_nome || DONO[e.dono])}</span> ` : ''}${e.estado !== 'uso' ? `<span class="pill c">${ESTADO[e.estado]}</span>` : ''}</span></button>`).join('') || '<p class="muted">Ainda sem equipamentos neste local.</p>'}</section>`;
+    ${L.map(e => `<button type="button" class="pd ut-eq" data-eq="${esc(e.id)}">${foto(e.foto, 'ut-mini', e.tipo)}<span><b>${esc(e.cod)} ${esc(e.nome)}</b><br><span class="muted sm">${esc([e.marca, e.modelo].filter(Boolean).join(' ') || tipo(e.tipo).nome || '')}, ${esc(lugar(e.local).nome || '')}</span><br>${e.dono !== 'requinte' ? `<span class="pill w">${esc(e.dono_nome || DONO[e.dono])}</span> ` : ''}${e.estado !== 'uso' ? `<span class="pill c">${ESTADO[e.estado]}</span>` : ''}</span></button>`).join('') || '<p class="muted">Ainda sem equipamentos neste local.</p>'}</section>`;
 }
 
 function vDef() {
@@ -125,29 +150,76 @@ function vDef() {
 }
 
 // ---------- folhas ----------
+function tiposHtml(f, b, sel) {  // tipos de uma família, por grupos; com procura, vê-se em todas as famílias
+  const L = S.tipos.filter(t => !fam(t.f).eq && (b ? chave([t.nome, t.usos, t.g, (t.var || []).join(' ')].join(' ')).includes(b) : t.f === f));
+  if (!L.length) return '<p class="muted">Nenhum tipo com esse nome. Experimente outra palavra.</p>';
+  const F = b ? S.familias.filter(x => !x.eq).map(x => [x, L.filter(t => t.f === x.id)]).filter(x => x[1].length) : [[fam(f), L]];
+  return F.map(([x, ts]) => grupos(ts).map(([g, tg]) => `<h4 class="ut-gh">${b ? esc(x.nome) + ': ' : ''}${esc(g)}</h4><div class="ut-tipos">${tg.map(t => `<button type="button" class="ut-tp" data-tp="${esc(t.id)}" aria-pressed="${t.id === sel}">${desenho(t, true)}<b>${esc(t.nome)}</b>${t.usos ? `<small>${esc(t.usos)}</small>` : ''}</button>`).join('')}</div>`).join('')).join('');
+}
+
 function folhaItem(ctx, id) {  // ctx: 'contagem' (com quantidade) ou 'catalogo'; id: item a alterar
-  const i = id ? item(id) : null, f0 = i ? tipo(i.tipo).f : (V.fam || 'copos'); fotoEscolhida = null;
-  const tipos = f => opcoes(S.tipos.filter(t => t.f === f).map(t => [t.id, t.nome]), i ? i.tipo : '');
-  openSheet(`<h3>${i ? 'Alterar o item' : 'Item novo'}</h3>${i ? `<p class="muted sm">${esc(i.cod)}</p>` : ''}
-    <div class="seg" id="ni-fam">${S.familias.filter(f => !f.eq).map(f => `<button type="button" class="btn sm" data-f="${f.id}" aria-pressed="${f.id === f0}">${esc(f.nome)}</button>`).join('')}</div>
-    <div class="cp"><label>Tipo<select id="ni-tipo">${tipos(f0)}</select></label><label>Nome<input id="ni-nome" maxlength="80" value="${esc(i ? i.nome : '')}" autocomplete="off"></label>
-      <label>Medida, cor ou material (opcional)<input id="ni-det" maxlength="120" value="${esc(i ? i.det : '')}" autocomplete="off"></label>
-      ${ctx === 'contagem' ? '<label>Quantidade em bom estado<input id="ni-q" type="number" inputmode="numeric" min="0" max="100000"></label>' : ''}</div>
-    ${i && i.foto ? `<img class="ut-prev" alt="" src="${esc(i.foto)}">` : ''}${campoFoto('ni')}
-    ${i && S.eu.gestor ? `<label class="ck"><input type="checkbox" id="ni-crit"${i.critico ? ' checked' : ''}>Item crítico (contado em cada passagem de turno)</label>` : ''}
-    <p class="av sm" id="ni-msg"></p><div class="seg"><button type="button" class="btn primary" id="ni-ok">Guardar</button><button type="button" class="btn ghost" data-fechar-folha>Cancelar</button>${i && S.eu.sup ? '<button type="button" class="btn ghost" id="ni-arq">Tirar do catálogo</button>' : ''}</div>`, r => {
-    const nome = $('ni-nome'), sel = $('ni-tipo'); let auto = i ? '' : (nome.value = sel.selectedOptions[0] ? sel.selectedOptions[0].text : '');
-    const porTipo = () => { const t = sel.selectedOptions[0] ? sel.selectedOptions[0].text : ''; if (!nome.value.trim() || nome.value === auto) { nome.value = t; auto = t; } };
-    $('ni-fam').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; V.fam = b.dataset.f; r.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); sel.innerHTML = tipos(V.fam); porTipo(); });
-    sel.addEventListener('change', porTipo);
-    let semFoto = false;
+  const i = id ? item(id) : null; fotoEscolhida = null; if (!fam(V.fam).id || fam(V.fam).eq) V.fam = 'copos';
+  let tp = '', vr = i ? (i.var || '') : '', usar = '', auto = '', semFoto = false;
+  openSheet(`<h3>${i ? 'Alterar o item' : 'Item novo'}</h3>${i ? `<p class="muted sm">${esc(i.cod)}${i.mod ? ', modelo ' + esc(i.mod) : ''}</p>` : ''}
+    <div id="ni-p1"${i ? ' hidden' : ''}><p class="muted sm">Escolha o tipo pelo desenho. Pode procurar pelo nome ou pelo cocktail.</p>
+      <div class="seg" id="ni-fam">${S.familias.filter(f => !f.eq).map(f => `<button type="button" class="btn sm" data-f="${f.id}" aria-pressed="${f.id === V.fam}">${esc(f.nome)}</button>`).join('')}</div>
+      <p><input type="search" id="ni-tbusca" placeholder="Procurar: sopa, martini, sex on the beach" style="width:100%" autocomplete="off"></p>
+      <div id="ni-tipos"></div>
+      ${S.eu.sup ? '<details class="ut-tn"><summary>Não encontro o tipo</summary><div class="cp"><label>Nome do tipo novo<input id="tn-nome" maxlength="50" autocomplete="off"></label><label>Grupo<select id="tn-grupo"></select></label></div><p class="av sm" id="tn-msg"></p><p><button type="button" class="btn sm" id="tn-ok">Juntar este tipo</button></p></details>' : ''}
+      <div class="seg"><button type="button" class="btn ghost" data-fechar-folha>Cancelar</button></div></div>
+    <div id="ni-p2"${i ? '' : ' hidden'}><div class="ut-tsel" id="ni-tsel"></div><div id="ni-mods"></div>
+      <div id="ni-form"><div id="ni-vb" hidden><span class="lbv">De que tipo?</span><div class="seg" id="ni-vars"></div></div>
+        <div class="cp"><label>Nome<input id="ni-nome" maxlength="80" value="${esc(i ? i.nome : '')}" autocomplete="off"></label>
+          <label>O que distingue este modelo (desenho, tamanho, marca)<input id="ni-det" maxlength="120" value="${esc(i ? i.det : '')}" autocomplete="off"></label>
+          ${ctx === 'contagem' ? '<label>Quantidade em bom estado<input id="ni-q" type="number" inputmode="numeric" min="0" max="100000"></label>' : ''}</div>
+        ${i && i.foto ? `<img class="ut-prev" alt="" src="${esc(i.foto)}">` : ''}${campoFoto('ni')}
+        ${i && S.eu.gestor ? `<label class="ck"><input type="checkbox" id="ni-crit"${i.critico ? ' checked' : ''}>Item crítico (contado em cada passagem de turno)</label>` : ''}
+        <p class="av sm" id="ni-msg"></p><div class="seg"><button type="button" class="btn primary" id="ni-ok">Guardar</button><button type="button" class="btn ghost" data-fechar-folha>Cancelar</button>${i && S.eu.sup ? '<button type="button" class="btn ghost" id="ni-arq">Tirar do catálogo</button>' : ''}</div></div></div>`, r => {
+    const nome = $('ni-nome'), p1 = $('ni-p1'), p2 = $('ni-p2');
+    const pintaTipos = () => { $('ni-tipos').innerHTML = tiposHtml(V.fam, chave($('ni-tbusca').value), tp); if ($('tn-grupo')) $('tn-grupo').innerHTML = opcoes(grupos(S.tipos.filter(t => t.f === V.fam)).map(([g]) => [g, g]), ''); };
+    const pintaVars = () => { const vs = tipo(tp).var || []; $('ni-vb').hidden = !vs.length; $('ni-vars').innerHTML = vs.map(v => `<button type="button" class="btn sm" data-var="${esc(v)}" aria-pressed="${v === vr}">${esc(v)}</button>`).join(''); };
+    const escolhe = t0 => {  // tipo escolhido: mostra os modelos que já existem (para não se criar um repetido) e, se for novo, o resto da ficha
+      tp = t0; const t = tipo(tp), ms = i ? [] : S.itens.filter(x => x.tipo === tp); usar = '';
+      if (!(t.var || []).includes(vr) && !(i && i.tipo === tp)) vr = '';
+      $('ni-tsel').innerHTML = `${desenho(t, true)}<div><b>${esc(t.nome)}</b>${t.usos ? `<br><span class="muted sm">${esc(t.usos)}</span>` : ''}</div><button type="button" class="btn ghost sm" id="ni-mudar">Mudar o tipo</button>`;
+      if (!nome.value.trim() || nome.value === auto) { nome.value = t.nome; auto = t.nome; }
+      pintaVars();
+      $('ni-mods').innerHTML = ms.length ? `<p class="ut-ja"><b>${ms.length === 1 ? 'Já há 1 modelo' : 'Já há ' + ms.length + ' modelos'} de ${esc(t.nome)}.</b> Se for ${ms.length === 1 ? 'este' : 'um destes'}, toque na fotografia. Se for diferente, é um modelo novo.</p>
+        <div class="ut-grid">${ms.map(m => `<button type="button" class="ut-card" data-usar="${esc(m.id)}" aria-pressed="false">${foto(m.foto, 'ut-foto', m.tipo)}<b>Modelo ${esc(m.mod || '')}</b><span class="muted sm">${esc([m.var, m.det].filter(Boolean).join(', ') || m.nome)}</span></button>`).join('')}</div><div id="ni-usar"></div><p><button type="button" class="btn" id="ni-novo-mod">É um modelo novo</button></p>` : '';
+      $('ni-form').hidden = !!ms.length; p1.hidden = true; p2.hidden = false;
+    };
+    $('ni-tbusca').addEventListener('input', pintaTipos);
+    r.addEventListener('click', async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.f) { V.fam = b.dataset.f; r.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('ni-tbusca').value = ''; return pintaTipos(); }
+      if (b.dataset.tp) return escolhe(b.dataset.tp);
+      if (b.id === 'ni-mudar') { p2.hidden = true; p1.hidden = false; V.fam = tipo(tp).f || V.fam; r.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === V.fam)); return pintaTipos(); }
+      if (b.dataset.var != null) { vr = vr === b.dataset.var ? '' : b.dataset.var; return pintaVars(); }
+      if (b.id === 'ni-novo-mod') { usar = ''; $('ni-usar').innerHTML = ''; r.querySelectorAll('[data-usar]').forEach(x => x.setAttribute('aria-pressed', 'false')); $('ni-form').hidden = false; return nome.scrollIntoView({ block: 'center' }); }
+      if (b.dataset.usar) {
+        const m = item(b.dataset.usar); if (!m) return;
+        if (ctx !== 'contagem') { closeSheet(); return folhaVer(m.id); }
+        const c = aberta(V.local); if (c && c.linhas.some(l => l.item === m.id)) { closeSheet(); return toast('Este modelo já está nesta contagem. Mude a quantidade na lista.', 5000); }
+        usar = m.id; r.querySelectorAll('[data-usar]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('ni-form').hidden = true;
+        $('ni-usar').innerHTML = `<div class="cp"><label>Quantidade em bom estado do modelo ${esc(m.mod || '')}<input id="ni-uq" type="number" inputmode="numeric" min="0" max="100000"></label></div><p><button type="button" class="btn primary" id="ni-uok">Juntar à contagem</button></p>`;
+        return $('ni-uq').focus();
+      }
+      if (b.id === 'ni-uok') { const q = inteiro($('ni-uq').value); if (isNaN(q)) return toast('Escreva a quantidade.'); contar(V.local, usar, q, 0); closeSheet(); render(); return toast('Juntado à contagem.', 1500); }
+      if (b.id === 'tn-ok') {
+        const n = $('tn-nome').value.trim(); if (n.length < 2) return $('tn-msg').textContent = 'Escreva o nome do tipo.';
+        b.disabled = true; const x = await gravar('tipo', { familia: V.fam, nome: n, grupo: $('tn-grupo').value }); b.disabled = false; if (!x || !x.tipo) return;
+        try { Object.assign(S, await rpc('ut_ler')); } catch (err) {}
+        return tipo(x.tipo).id ? escolhe(x.tipo) : pintaTipos();
+      }
+    });
+    if (i) escolhe(i.tipo); else pintaTipos();
     $('ni-ok').addEventListener('click', async e => {
       const msg = $('ni-msg'), q = ctx === 'contagem' ? inteiro($('ni-q').value) : 0;
-      if (!sel.value) return msg.textContent = 'Escolha o tipo.'; if (nome.value.trim().length < 2) return msg.textContent = 'Escreva o nome do item.';
+      if (!tp) return msg.textContent = 'Escolha o tipo.'; if (nome.value.trim().length < 2) return msg.textContent = 'Escreva o nome do item.';
       if (ctx === 'contagem' && isNaN(q)) return msg.textContent = 'Escreva a quantidade em bom estado (pode ser 0).';
       if (!fotoEscolhida && !(i && i.foto) && !semFoto) { semFoto = true; return msg.textContent = 'Falta a fotografia. Tire-a agora, ou toque outra vez em Guardar para a pôr mais tarde.'; }
       e.target.disabled = true; msg.textContent = fotoEscolhida ? 'A enviar a fotografia...' : 'A guardar...';
-      const novo = { id: i ? i.id : crypto.randomUUID(), tipo: sel.value, nome: nome.value.trim(), det: $('ni-det').value.trim(), foto: '' };
+      const novo = { id: i ? i.id : crypto.randomUUID(), tipo: tp, nome: nome.value.trim(), det: $('ni-det').value.trim(), var: vr, foto: '' };
       try { if (fotoEscolhida) novo.foto = await enviarFoto(fotoEscolhida, 'itens', novo.id); }
       catch (err) { e.target.disabled = false; semFoto = true; fotoEscolhida = null; $('ni-prev').hidden = true; return msg.textContent = err.message + ' Pode tirar outra, ou tocar em Guardar para ficar sem fotografia e pô-la mais tarde.'; }
       if ($('ni-crit')) novo.critico = $('ni-crit').checked;
@@ -161,25 +233,27 @@ function folhaItem(ctx, id) {  // ctx: 'contagem' (com quantidade) ou 'catalogo'
 
 function folhaJuntar() {
   const c = aberta(V.local), ja = new Set(c ? c.linhas.map(l => l.item) : []); let b = '';
-  const lista = () => S.itens.filter(i => !ja.has(i.id) && (!b || chave(i.nome + ' ' + i.cod + ' ' + i.det).includes(b))).slice(0, 60).map(i => `<div class="ln ut-ln" data-item="${esc(i.id)}"><div class="ut-it">${foto(i.foto, 'ut-mini')}<div><b>${esc(i.nome)}</b><br><span class="muted sm">${esc(i.cod)}${i.det ? ', ' + esc(i.det) : ''}</span></div></div><div class="cx"><label class="lb">Em bom estado<input type="number" inputmode="numeric" min="0" max="100000" data-jq></label><button type="button" class="btn primary sm" data-jok>Juntar</button></div></div>`).join('') || '<p class="muted">Não há mais itens no catálogo. Use "Item novo".</p>';
-  openSheet(`<h3>Juntar do catálogo</h3><p class="muted sm">Itens que já existem noutro local. Escreva a quantidade deste local e toque em Juntar.</p><p><input type="search" id="j-busca" placeholder="Procurar" style="width:100%"></p><div id="j-lista">${lista()}</div><div class="seg"><button type="button" class="btn ghost" data-fechar-folha>Fechar</button></div>`, () => {
+  const lista = () => S.itens.filter(i => !ja.has(i.id) && (!b || procura(i).includes(b))).slice(0, 60).map(i => `<div class="ln ut-ln" data-item="${esc(i.id)}"><div class="ut-it">${foto(i.foto, 'ut-mini g', i.tipo)}<div><b>${esc(i.nome)}</b>${rot(i) ? `<br><span class="sm">${esc(rot(i))}</span>` : ''}<br><span class="muted sm">${esc(i.cod)}</span></div></div><div class="cx"><label class="lb">Em bom estado<input type="number" inputmode="numeric" min="0" max="100000" data-jq></label><button type="button" class="btn primary sm" data-jok>Juntar</button></div></div>`).join('') || '<p class="muted">Não há mais itens no catálogo. Use "Item novo".</p>';
+  openSheet(`<h3>Juntar do catálogo</h3><p class="muted sm">Itens que já existem noutro local. Escreva a quantidade deste local e toque em Juntar.</p><p><input type="search" id="j-busca" placeholder="Procurar por nome ou tipo" style="width:100%"></p><div id="j-lista">${lista()}</div><div class="seg"><button type="button" class="btn ghost" data-fechar-folha>Fechar</button></div>`, () => {
     $('j-busca').addEventListener('input', e => { b = chave(e.target.value); $('j-lista').innerHTML = lista(); });
     $('j-lista').addEventListener('click', e => { const bt = e.target.closest('[data-jok]'); if (!bt) return; const ln = bt.closest('[data-item]'), q = inteiro(ln.querySelector('[data-jq]').value); if (isNaN(q)) return toast('Escreva a quantidade.'); contar(V.local, ln.dataset.item, q, 0); ja.add(ln.dataset.item); $('j-lista').innerHTML = lista(); render(); toast('Juntado.', 1200); });
   });
 }
 
 function folhaVer(id) {
-  const i = item(id); if (!i) return; const t = tipo(i.tipo);
-  openSheet(`<h3>${esc(i.nome)}</h3><p class="muted">${esc(i.cod)}, ${esc(t.nome || '')}${i.det ? ', ' + esc(i.det) : ''}${i.critico ? ', item crítico' : ''}</p>${i.foto ? `<img class="ut-prev" alt="" src="${esc(i.foto)}">` : '<p class="av">Sem fotografia.</p>'}
+  const i = item(id); if (!i) return; const t = tipo(i.tipo), irm = S.itens.filter(x => x.tipo === i.tipo && x.id !== i.id);
+  openSheet(`<h3>${esc(i.nome)}</h3><div class="ut-tsel">${desenho(t, true)}<div><b>${esc(t.nome || '')}</b><br><span class="muted sm">${esc([fam(t.f).nome, t.g].filter(Boolean).join(', '))}</span></div></div>
+    <p>${esc([rot(i), i.cod].filter(Boolean).join(', '))}${i.critico ? ', item crítico' : ''}</p>${i.foto ? `<img class="ut-prev g" alt="" src="${esc(i.foto)}">` : '<p class="av">Sem fotografia. Toque em Alterar para a tirar.</p>'}
+    ${irm.length ? `<p class="muted sm">Outros modelos deste tipo: ${esc(irm.map(x => x.mod || x.cod).join(', '))}.</p>` : ''}
     ${i.saldos ? `<h3 style="font-size:16px">Existência por local</h3>${S.locais.filter(l => i.saldos[l.id]).map(l => `<div class="tot" style="border-top:1px solid var(--line);font-weight:400"><span>${esc(l.nome)}</span><b>${i.saldos[l.id]}</b></div>`).join('') || '<p class="muted sm">Ainda sem contagens fechadas.</p>'}` : ''}
     <div class="seg"><button type="button" class="btn primary" id="v-ed">Alterar</button><button type="button" class="btn ghost" data-fechar-folha>Fechar</button></div>`, () => $('v-ed').addEventListener('click', () => folhaItem('catalogo', id)));
 }
 
 function folhaEquip(id) {
   const e = id ? S.equip.find(x => x.id === id) : null, v = k => esc(e ? (e[k] ?? '') : ''); fotoEscolhida = null;
-  const tipos = S.tipos.filter(t => (S.familias.find(f => f.id === t.f) || {}).eq).map(t => [t.id, t.nome]);
+  const tipos = grupos(S.tipos.filter(t => fam(t.f).eq)).map(([g, ts]) => `<optgroup label="${esc(g)}">${opcoes(ts.map(t => [t.id, t.nome]), e ? e.tipo : '')}</optgroup>`).join('');
   openSheet(`<h3>${e ? esc(e.cod) : 'Novo equipamento'}</h3>
-    <div class="cp"><label>Tipo<select id="eq-tipo">${opcoes(tipos, e ? e.tipo : '')}</select></label><label>Nome<input id="eq-nome" maxlength="80" value="${v('nome')}" autocomplete="off"></label>
+    <div class="cp"><label>Tipo<select id="eq-tipo">${tipos}</select></label><label>Nome<input id="eq-nome" maxlength="80" value="${v('nome')}" autocomplete="off"></label>
       <label>Local<select id="eq-local">${opcoes(S.locais.filter(l => l.activo).map(l => [l.id, l.nome]), e ? e.local : V.eloc)}</select></label>
       <label>De quem é<select id="eq-dono">${opcoes(Object.entries(DONO), e ? e.dono : 'requinte')}</select></label>
       <label id="eq-dn"${!e || e.dono === 'requinte' ? ' hidden' : ''}>Nome do dono<input id="eq-dono-nome" maxlength="60" list="eq-donos" value="${v('dono_nome')}" autocomplete="off"><datalist id="eq-donos">${DONOS.map(d => `<option value="${esc(d)}">`).join('')}</datalist></label>
