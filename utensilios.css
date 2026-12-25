@@ -1,0 +1,21 @@
+/* Utensílios e equipamentos. Usa estilos.css, aprovisionamento.css (a página é #apr) e tema.css */
+.ut-locais{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;margin-top:14px}
+.ut-local{display:grid;gap:4px;text-align:left;margin-top:0;font:inherit;color:inherit;cursor:pointer;width:100%}
+#apr section .ut-local+.ut-local{margin-top:10px}.ut-locais .ut-local+.ut-local{margin-top:0!important}
+.ut-local b{font-size:17px}.ut-local .pill{justify-self:start;margin-top:4px}
+.ut-it{display:flex;gap:12px;align-items:center;min-width:0}
+.ut-mini{width:56px;height:56px;flex:none;border-radius:10px;object-fit:cover;background:var(--surface2)}
+.ut-sf{display:grid;place-items:center;text-align:center;font-size:11px;line-height:1.15;color:var(--muted);background:var(--surface2);padding:4px}
+.ut-ln .lb input{width:92px}
+.ut-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+.ut-card{display:grid;gap:3px;align-content:start;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px;font:inherit;color:inherit;cursor:pointer;min-width:0}
+.ut-card b{overflow-wrap:anywhere}
+.ut-foto{width:100%;aspect-ratio:1;border-radius:8px;object-fit:cover;background:var(--surface2)}
+.ut-prev[hidden]{display:none}.ut-prev{display:block;width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:var(--surface2);margin:10px 0}
+.ut-eq{display:flex;gap:12px;align-items:center;text-align:left;width:100%;font:inherit;color:inherit;cursor:pointer}
+.f-fonte{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.f-file{position:relative;flex:1 1 150px;text-align:center;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center}
+.f-file input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.f-file:focus-within{outline:2px solid var(--sea);outline-offset:2px}
+.sheet .cp{margin-top:10px}.sheet .seg{margin-top:14px}.sheet .seg .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:640px){.ut-ln{grid-template-columns:minmax(0,1fr)}.ut-ln .cx{justify-content:flex-start}}
