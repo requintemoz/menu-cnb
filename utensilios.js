@@ -1,11 +1,12 @@
 /* Utensílios e equipamentos: contagem por local, catálogo por família, grupo, tipo e modelo, e registo de equipamentos.
    Cada item do catálogo é um modelo (A, B, C) de um tipo, com a sua fotografia. Os desenhos dos tipos vêm de utensilios-formas.js.
+   Cada copo mostra os cocktails da carta que nele se servem (lidos do menu; a ligação é acertada em "Cocktails e copos").
    Os dados estão no Supabase (ut_ler, ut_gravar) e as fotografias no espaço "utensilios". Nada é escrito no Loyverse. */
 (function () {
 'use strict';
 const { sb, sess, toast: tst, openSheet, closeSheet } = U, $ = i => document.getElementById(i);
 const esc = s => U.esc(s).replace(/'/g, '&#39;'), toast = (t, ms) => tst(esc(t), ms || 3500);
-const S = { eu: null, locais: [], familias: [], tipos: [], itens: [], contagens: [], equip: [], equipa: null };
+const S = { eu: null, locais: [], familias: [], tipos: [], itens: [], contagens: [], equip: [], equipa: null, cocktails: [] };
 const V = { tab: 'contagem', local: '', fam: '', cfam: '', busca: '', eloc: '', fila: [], aEnviar: false };
 const DONO = { requinte: 'Requinte', clube: 'Clube Náutico', fornecedor: 'Fornecedor (comodato)', alugado: 'Alugado' };
 const ESTADO = { uso: 'Em uso', reparacao: 'Em reparação', avariado: 'Avariado', reserva: 'De reserva', localizar: 'Por localizar', abatido: 'Abatido' };
@@ -25,7 +26,9 @@ const fam = id => S.familias.find(f => f.id === id) || {};
 const desenho = (t, g) => FM.svg((t && (t.forma || FGEN[t.f])) || '', g ? 'ut-forma g' : 'ut-forma');
 const rot = i => [i.var, i.mod ? 'Modelo ' + i.mod : '', i.det].filter(Boolean).join(', ');  // o que distingue um modelo dos outros do mesmo tipo
 const foto = (u, cls, tp) => u ? `<img class="${cls}" loading="lazy" alt="" src="${esc(mini(u))}">` : `<span class="${cls} ut-sf">${tp ? desenho(tipo(tp)) : ''}<small>Sem fotografia</small></span>`;
-const procura = i => { const t = tipo(i.tipo); return chave([i.nome, i.cod, i.det, i.var, t.nome, t.g, t.usos].join(' ')); };
+const ckDe = t => (S.cocktails || []).filter(c => c.tipo === t).map(c => c.nome);  // cocktails da carta que se servem num tipo de copo
+const ckTxt = (t, n) => { const L = ckDe(t); return L.length ? L.slice(0, n).join(', ') + (L.length > n ? ' e mais ' + (L.length - n) : '') : ''; };
+const procura = i => { const t = tipo(i.tipo); return chave([i.nome, i.cod, i.det, i.var, t.nome, t.g, t.usos, ckDe(i.tipo).join(' ')].join(' ')); };
 const grupos = L => { const m = new Map(); L.forEach(t => { if (!m.has(t.g)) m.set(t.g, []); m.get(t.g).push(t); }); return [...m]; };
 const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 const opcoes = (lista, sel) => lista.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -99,7 +102,7 @@ function vContagem() {
     <p class="muted">${c ? `Contagem aberta por ${esc(c.por)} a ${quando(c.em)}.` : 'Sem contagem aberta. Abre-se sozinha quando juntar o primeiro item.'}</p><p class="av sm" id="ut-fila"></p>
     <div class="seg"><button type="button" class="btn primary" data-novo="contagem">Item novo</button><button type="button" class="btn" data-juntar>Juntar do catálogo</button></div>
     ${linhas.map(x => { const i = item(x.item) || { nome: 'Item', cod: '', tipo: '' };
-      return `<div class="ln ut-ln" data-item="${esc(x.item)}"><div class="ut-it"><button type="button" class="ut-fb" data-ver="${esc(x.item)}" aria-label="Ver a fotografia em grande">${foto(i.foto, 'ut-mini g', i.tipo)}</button><div><b>${esc(i.nome)}</b>${rot(i) ? `<br><span class="sm">${esc(rot(i))}</span>` : ''}<br><span class="muted sm">${esc(i.cod)}</span></div></div>
+      return `<div class="ln ut-ln" data-item="${esc(x.item)}"><div class="ut-it"><button type="button" class="ut-fb" data-ver="${esc(x.item)}" aria-label="Ver a fotografia em grande">${foto(i.foto, 'ut-mini g', i.tipo)}</button><div><b>${esc(i.nome)}</b>${rot(i) ? `<br><span class="sm">${esc(rot(i))}</span>` : ''}<br><span class="muted sm">${esc(i.cod)}</span>${ckTxt(i.tipo, 4) ? `<br><span class="sm ut-ck">Serve: ${esc(ckTxt(i.tipo, 4))}</span>` : ''}</div></div>
         <div class="cx"><label class="lb">Em bom estado<input type="number" inputmode="numeric" min="0" max="100000" data-q value="${x.qtd}"></label><label class="lb">A abater<input type="number" inputmode="numeric" min="0" max="100000" data-ab value="${x.abater || 0}"></label><button type="button" class="btn ghost sm" data-tirar>Tirar</button></div></div>`; }).join('')}
     ${linhas.length ? `<div class="tot"><span>${linhas.length} ${linhas.length === 1 ? 'item' : 'itens'}</span><span>${pecas(c)} peças em bom estado</span></div>` : ''}
     ${c && linhas.length ? (S.eu.sup ? '<p><button type="button" class="btn sea" data-fechar>Fechar a contagem deste local</button></p>' : '<p class="muted sm">A contagem é fechada por uma supervisora ou pela gerência.</p>') : ''}
@@ -121,14 +124,15 @@ function vCatalogo() {
       h += `<div class="ut-grp"><b>${esc(gr)}</b><span>${conta(Ig)}</span></div>`;
       for (const t of ts) {
         const It = Ig.filter(i => i.tipo === t.id); if (!It.length) continue;
-        h += `<div class="ut-tb" data-tipo="${esc(t.id)}"><div class="ut-th">${desenho(t)}<div><b>${esc(t.nome)}</b><br><span class="muted sm">${conta(It)}</span></div></div><div class="ut-grid">${It.map(i => `<button type="button" class="ut-card" data-ver="${esc(i.id)}">${foto(i.foto, 'ut-foto', i.tipo)}<b>${esc(i.nome)}</b>${rot(i) ? `<span class="sm">${esc(rot(i))}</span>` : ''}<span class="muted sm">${esc(i.cod)}${tot(i) != null ? ', ' + plural(tot(i), 'peça', 'peças') : ''}${i.critico ? ', crítico' : ''}</span></button>`).join('')}</div></div>`;
+        h += `<div class="ut-tb" data-tipo="${esc(t.id)}"><div class="ut-th">${desenho(t)}<div><b>${esc(t.nome)}</b><br><span class="muted sm">${conta(It)}</span>${ckTxt(t.id, 6) ? `<br><span class="sm ut-ck">Serve: ${esc(ckTxt(t.id, 6))}</span>` : ''}</div></div><div class="ut-grid">${It.map(i => `<button type="button" class="ut-card" data-ver="${esc(i.id)}">${foto(i.foto, 'ut-foto', i.tipo)}<b>${esc(i.nome)}</b>${rot(i) ? `<span class="sm">${esc(rot(i))}</span>` : ''}<span class="muted sm">${esc(i.cod)}${tot(i) != null ? ', ' + plural(tot(i), 'peça', 'peças') : ''}${i.critico ? ', crítico' : ''}</span></button>`).join('')}</div></div>`;
       }
     }
   }
   return `<section><h2>Catálogo</h2><p class="muted">${plural(S.itens.length, 'modelo', 'modelos')}${sf ? `, ${sf} sem fotografia` : ''}. Está arrumado por família, grupo e tipo; cada tipo pode ter vários modelos.${g ? ' Os totais contam as contagens fechadas.' : ''}</p>
     ${abertas.length ? `<p class="av sm">Contagens ainda abertas, que só entram nos totais depois de fechadas: ${esc(abertas.join(', '))}.</p>` : ''}
     <div class="seg">${[['', 'Todos'], ...S.familias.filter(f => !f.eq).map(f => [f.id, f.nome]), ...(sf ? [['semfoto', 'Sem fotografia']] : [])].map(([k, t]) => `<button type="button" class="btn sm" data-cfam="${k}" aria-pressed="${V.cfam === k}">${esc(t)}</button>`).join('')}</div>
-    <p><input type="search" id="c-busca" placeholder="Procurar por nome, tipo ou código" value="${esc(V.busca)}" style="width:100%"></p>
+    <p><input type="search" id="c-busca" placeholder="Procurar por nome, tipo, cocktail ou código" value="${esc(V.busca)}" style="width:100%"></p>
+    <p><button type="button" class="btn sm" data-ck>Cocktails e copos</button></p>
     ${h || '<p class="muted">Nada para mostrar.</p>'}
     <p><button type="button" class="btn" data-novo="catalogo">Item novo</button></p></section>`;
 }
@@ -151,17 +155,17 @@ function vDef() {
 
 // ---------- folhas ----------
 function tiposHtml(f, b, sel) {  // tipos de uma família, por grupos; com procura, vê-se em todas as famílias
-  const L = S.tipos.filter(t => !fam(t.f).eq && (b ? chave([t.nome, t.usos, t.g, (t.var || []).join(' ')].join(' ')).includes(b) : t.f === f));
+  const L = S.tipos.filter(t => !fam(t.f).eq && (b ? chave([t.nome, t.usos, t.g, (t.var || []).join(' '), ckDe(t.id).join(' ')].join(' ')).includes(b) : t.f === f));
   if (!L.length) return '<p class="muted">Nenhum tipo com esse nome. Experimente outra palavra.</p>';
   const F = b ? S.familias.filter(x => !x.eq).map(x => [x, L.filter(t => t.f === x.id)]).filter(x => x[1].length) : [[fam(f), L]];
-  return F.map(([x, ts]) => grupos(ts).map(([g, tg]) => `<h4 class="ut-gh">${b ? esc(x.nome) + ': ' : ''}${esc(g)}</h4><div class="ut-tipos">${tg.map(t => `<button type="button" class="ut-tp" data-tp="${esc(t.id)}" aria-pressed="${t.id === sel}">${desenho(t, true)}<b>${esc(t.nome)}</b>${t.usos ? `<small>${esc(t.usos)}</small>` : ''}</button>`).join('')}</div>`).join('')).join('');
+  return F.map(([x, ts]) => grupos(ts).map(([g, tg]) => `<h4 class="ut-gh">${b ? esc(x.nome) + ': ' : ''}${esc(g)}</h4><div class="ut-tipos">${tg.map(t => `<button type="button" class="ut-tp" data-tp="${esc(t.id)}" aria-pressed="${t.id === sel}">${desenho(t, true)}<b>${esc(t.nome)}</b>${t.usos ? `<small>${esc(t.usos)}</small>` : ''}${ckTxt(t.id, 3) ? `<small class="ut-ck">${esc(ckTxt(t.id, 3))}</small>` : ''}</button>`).join('')}</div>`).join('')).join('');
 }
 
 function folhaItem(ctx, id) {  // ctx: 'contagem' (com quantidade) ou 'catalogo'; id: item a alterar
   const i = id ? item(id) : null; fotoEscolhida = null; if (!fam(V.fam).id || fam(V.fam).eq) V.fam = 'copos';
   let tp = '', vr = i ? (i.var || '') : '', usar = '', auto = '', semFoto = false;
   openSheet(`<h3>${i ? 'Alterar o item' : 'Item novo'}</h3>${i ? `<p class="muted sm">${esc(i.cod)}${i.mod ? ', modelo ' + esc(i.mod) : ''}</p>` : ''}
-    <div id="ni-p1"${i ? ' hidden' : ''}><p class="muted sm">Escolha o tipo pelo desenho. Pode procurar pelo nome ou pelo cocktail.</p>
+    <div id="ni-p1"${i ? ' hidden' : ''}><p class="muted sm">Escolha o tipo pelo desenho. Pode procurar pelo nome do tipo ou do cocktail da carta.</p>
       <div class="seg" id="ni-fam">${S.familias.filter(f => !f.eq).map(f => `<button type="button" class="btn sm" data-f="${f.id}" aria-pressed="${f.id === V.fam}">${esc(f.nome)}</button>`).join('')}</div>
       <p><input type="search" id="ni-tbusca" placeholder="Procurar: sopa, martini, sex on the beach" style="width:100%" autocomplete="off"></p>
       <div id="ni-tipos"></div>
@@ -181,7 +185,7 @@ function folhaItem(ctx, id) {  // ctx: 'contagem' (com quantidade) ou 'catalogo'
     const escolhe = t0 => {  // tipo escolhido: mostra os modelos que já existem (para não se criar um repetido) e, se for novo, o resto da ficha
       tp = t0; const t = tipo(tp), ms = i ? [] : S.itens.filter(x => x.tipo === tp); usar = '';
       if (!(t.var || []).includes(vr) && !(i && i.tipo === tp)) vr = '';
-      $('ni-tsel').innerHTML = `${desenho(t, true)}<div><b>${esc(t.nome)}</b>${t.usos ? `<br><span class="muted sm">${esc(t.usos)}</span>` : ''}</div><button type="button" class="btn ghost sm" id="ni-mudar">Mudar o tipo</button>`;
+      $('ni-tsel').innerHTML = `${desenho(t, true)}<div><b>${esc(t.nome)}</b>${t.usos ? `<br><span class="muted sm">${esc(t.usos)}</span>` : ''}${ckDe(tp).length ? `<br><span class="sm ut-ck">Na carta: ${esc(ckDe(tp).join(', '))}</span>` : ''}</div><button type="button" class="btn ghost sm" id="ni-mudar">Mudar o tipo</button>`;
       if (!nome.value.trim() || nome.value === auto) { nome.value = t.nome; auto = t.nome; }
       pintaVars();
       $('ni-mods').innerHTML = ms.length ? `<p class="ut-ja"><b>${ms.length === 1 ? 'Já há 1 modelo' : 'Já há ' + ms.length + ' modelos'} de ${esc(t.nome)}.</b> Se for ${ms.length === 1 ? 'este' : 'um destes'}, toque na fotografia. Se for diferente, é um modelo novo.</p>
@@ -244,9 +248,25 @@ function folhaVer(id) {
   const i = item(id); if (!i) return; const t = tipo(i.tipo), irm = S.itens.filter(x => x.tipo === i.tipo && x.id !== i.id);
   openSheet(`<h3>${esc(i.nome)}</h3><div class="ut-tsel">${desenho(t, true)}<div><b>${esc(t.nome || '')}</b><br><span class="muted sm">${esc([fam(t.f).nome, t.g].filter(Boolean).join(', '))}</span></div></div>
     <p>${esc([rot(i), i.cod].filter(Boolean).join(', '))}${i.critico ? ', item crítico' : ''}</p>${i.foto ? `<img class="ut-prev g" alt="" src="${esc(i.foto)}">` : '<p class="av">Sem fotografia. Toque em Alterar para a tirar.</p>'}
+    ${ckDe(i.tipo).length ? `<p class="sm ut-ck">Cocktails servidos neste copo: ${esc(ckDe(i.tipo).join(', '))}.</p>` : ''}
     ${irm.length ? `<p class="muted sm">Outros modelos deste tipo: ${esc(irm.map(x => x.mod || x.cod).join(', '))}.</p>` : ''}
     ${i.saldos ? `<h3 style="font-size:16px">Existência por local</h3>${S.locais.filter(l => i.saldos[l.id]).map(l => `<div class="tot" style="border-top:1px solid var(--line);font-weight:400"><span>${esc(l.nome)}</span><b>${i.saldos[l.id]}</b></div>`).join('') || '<p class="muted sm">Ainda sem contagens fechadas.</p>'}` : ''}
     <div class="seg"><button type="button" class="btn primary" id="v-ed">Alterar</button><button type="button" class="btn ghost" data-fechar-folha>Fechar</button></div>`, () => $('v-ed').addEventListener('click', () => folhaItem('catalogo', id)));
+}
+
+function folhaCocktails() {  // cada cocktail da carta e o copo em que se serve; a supervisão e a gerência escolhem o copo
+  const copos = grupos(S.tipos.filter(t => t.f === 'copos')), sup = S.eu.sup, L = S.cocktails || [], sem = L.filter(c => !c.tipo).length;
+  const linha = c => `<div class="ut-ckl" data-ck-item="${esc(c.id)}"><span>${esc(c.nome)}</span>${sup ? `<select aria-label="Copo de ${esc(c.nome)}"><option value="">Sem copo</option>${copos.map(([g, ts]) => `<optgroup label="${esc(g)}">${opcoes(ts.map(t => [t.id, t.nome]), c.tipo || '')}</optgroup>`).join('')}</select>` : `<b>${esc(c.tipo ? (tipo(c.tipo).nome || '') : 'Sem copo')}</b>`}</div>`;
+  openSheet(`<h3>Cocktails e copos</h3><p class="muted sm">Os cocktails são os que estão activos na carta. ${sup ? 'Escolha o copo em que cada um se serve; fica logo guardado.' : 'O copo de cada um é definido pela supervisão ou pela gerência.'}</p>
+    ${L.length ? '' : '<p class="av">Não foi possível ler os cocktails da carta. Tente mais tarde.</p>'}<p class="av sm" id="ck-sem">${sem ? plural(sem, 'cocktail sem copo', 'cocktails sem copo') + '.' : ''}</p>
+    ${[...new Set(L.map(c => c.cat))].map(k => `<h4 class="ut-gh">${esc(k)}</h4>${L.filter(c => c.cat === k).map(linha).join('')}`).join('')}
+    <div class="seg"><button type="button" class="btn ghost" data-fechar-folha>Fechar</button></div>`, r => {
+    r.addEventListener('change', async e => {
+      const sel = e.target.closest('select'), ln = sel && sel.closest('[data-ck-item]'), c = ln && L.find(x => x.id === ln.dataset.ckItem); if (!c) return;
+      if (await gravar('cocktail', { item: c.id, tipo: sel.value }, 'Guardado.')) { c.tipo = sel.value || null; const n = L.filter(x => !x.tipo).length; $('ck-sem').textContent = n ? plural(n, 'cocktail sem copo', 'cocktails sem copo') + '.' : ''; render(); }
+      else sel.value = c.tipo || '';
+    });
+  });
 }
 
 function folhaEquip(id) {
@@ -299,6 +319,7 @@ document.addEventListener('click', async e => {
   if (b.hasAttribute('data-voltar')) { V.local = ''; return render(); }
   if (b.dataset.novo) return folhaItem(b.dataset.novo);
   if (b.hasAttribute('data-juntar')) return folhaJuntar();
+  if (b.hasAttribute('data-ck')) return folhaCocktails();
   if (b.hasAttribute('data-tirar')) { const id = b.closest('[data-item]').dataset.item, c = aberta(V.local); V.fila = V.fila.filter(f => !(f.local === V.local && f.item === id)); guardaFila(); if (c) c.linhas = c.linhas.filter(l => l.item !== id); render(); await gravar('tirar', { local: V.local, item: id }); return; }
   if (b.hasAttribute('data-fechar')) {
     if (V.fila.length) return toast('Ainda há quantidades por enviar. Espere pela ligação e tente de novo.', 5000);
