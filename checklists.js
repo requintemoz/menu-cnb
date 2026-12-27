@@ -140,7 +140,7 @@ let aMarcar = false;
 async function marcar(id, estado, pessoa) {
   const t = S.d.tarefas.find(x => x.id === id); if (!t || aMarcar) return;
   const antes = S.d.estado[id], nome = pessoa ? (S.d.mapaP[pessoa] || {}).nome : null;
-  if (estado === 'desfeito') delete S.d.estado[id]; else S.d.estado[id] = { estado, pessoa: nome || (S.sessao ? S.d.eu.nome : null), em: new Date().toISOString() };
+  if (estado === 'desfeito') delete S.d.estado[id]; else S.d.estado[id] = { estado, pessoa: nome || null, em: new Date().toISOString() };
   renderArea(); aMarcar = true;
   try { await rpc('ck_marcar', { p_tarefa: id, p_estado: estado, p_pessoa: pessoa || null, p_token: token(), p_nota: null }); if (estado === 'feito' && navigator.vibrate) navigator.vibrate(30); }
   catch (e) { if (antes) S.d.estado[id] = antes; else delete S.d.estado[id]; renderArea(); toast(/fetch|network|load failed/i.test(e.message || '') ? 'Não foi guardado. Verifique a internet e toque de novo.' : e.message, 6000); }
@@ -155,10 +155,9 @@ function quemFez(id, estado) {
   U.openSheet(`<h3>Quem fez?</h3><p class="muted">${esc(t.curto)}</p>
     <div class="ck-pqs">${doCargo.map(bt).join('') || '<p class="muted">Ninguém com esta função na escala.</p>'}</div>
     ${resto.length ? `<details class="ck-outros"><summary>Outra pessoa</summary><div class="ck-pqs">${resto.map(bt).join('')}</div></details>` : ''}
-    ${S.sessao ? `<button type="button" class="btn" data-quem="" style="margin-top:12px">Fui eu (${esc(S.d.eu.nome)})</button>` : ''}
     <div class="actions"><button type="button" class="btn" id="pq-n">Voltar</button></div>`, r => {
     $('pq-n').onclick = U.closeSheet;
-    r.querySelectorAll('[data-quem]').forEach(b => b.onclick = () => { U.closeSheet(); marcar(id, estado, b.dataset.quem || null); });
+    r.querySelectorAll('[data-quem]').forEach(b => b.onclick = () => { if (!b.dataset.quem) return; U.closeSheet(); marcar(id, estado, b.dataset.quem); });
   });
 }
 
@@ -176,11 +175,9 @@ function autorizar() {
       try {
         const x = await rpc('ck_aparelho', { p_accao: 'criar', p_nome: nome, p_areas: areas, p_id: null });
         localStorage.setItem(CHAVE_AP, JSON.stringify({ token: x.token, nome, areas }));
-        U.openSheet(`<h3>Aparelho autorizado</h3><p>Para a equipa usar o aparelho sem o seu nome, termine a sua sessão aqui. Pode voltar a entrar com o PIN quando quiser (botão <b>Supervisora</b>).</p>
-          <div class="actions"><button type="button" class="btn" id="ap-m">Manter a minha sessão</button><button type="button" class="btn primary" id="ap-t">Terminar a minha sessão</button></div>`, () => {
-          $('ap-m').onclick = () => { U.closeSheet(); actualizar(); };
-          $('ap-t').onclick = () => { U.closeSheet(); U.sess.clear(); S.sessao = false; S.d = null; if (S.tab === 'resumo') S.tab = areas[0]; setTimeout(actualizar, 300); };
-        });
+        // a sessão de quem autorizou termina logo: o aparelho fica só com a autorização, sem o nome de ninguém
+        U.closeSheet(); U.sess.clear(); S.sessao = false; S.d = null; if (S.tab === 'resumo') S.tab = areas[0];
+        toast('Aparelho autorizado. A sua sessão terminou neste aparelho.', 5000); setTimeout(actualizar, 300);
       } catch (e) { toast(e.message, 6000); }
     };
   });
@@ -245,7 +242,20 @@ document.addEventListener('change', e => {
   if (e.target.id === 'ck-dia' && e.target.value) { S.dia = e.target.value; return actualizar(); }
 });
 window.addEventListener('hashchange', () => { const h = decodeURIComponent(location.hash.slice(1)); if (!AREA && h && h !== S.tab) { S.tab = h; actualizar(); } });
-actualizar();
+// dentro do KDS: nenhuma ligação para fora dos checklists
+if (AREA) document.querySelectorAll('.a-quem a').forEach(a => a.remove());
+// aparelho autorizado no KDS: uma sessão com PIN que ficou aberta termina ao abrir a página (excepto quando se acabou de entrar
+// com o PIN aqui) e depois de 2 minutos sem toques. A sessão é comum às páginas da equipa neste aparelho.
+const KDS_AUT = () => !!(AREA && token());
+let ultimoToque = Date.now();
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { passive: true, capture: true }));
+function terminarSessao(msg) { U.closeSheet(); U.sess.clear(); S.sessao = false; S.d = null; S.tab = AREA; if (msg) toast(msg, 5000); setTimeout(actualizar, 300); }
+async function inicio() {
+  if (KDS_AUT() && !window.CK_VOLTA && await temSessao()) { U.sess.clear(); await new Promise(r => setTimeout(r, 300)); }
+  actualizar();
+}
+setInterval(() => { if (KDS_AUT() && S.sessao && Date.now() - ultimoToque > 120000) terminarSessao('A sessão terminou por estar 2 minutos sem uso.'); }, 10000);
+inicio();
 setInterval(() => actualizar(true), 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(true); });
 })();

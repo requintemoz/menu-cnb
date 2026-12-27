@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <title>CNB | Checklists</title>
 <script>/* dentro do KDS: repõe a área depois do PIN e esconde o menu da plataforma */
-(function () { try { var k = 'cnb-ck-volta', v = sessionStorage.getItem(k); sessionStorage.removeItem(k); if (v && !location.search && /^\?/.test(v)) history.replaceState(null, '', location.pathname + v); } catch (e) {}
+(function () { try { var k = 'cnb-ck-volta', v = sessionStorage.getItem(k); sessionStorage.removeItem(k); window.CK_VOLTA = !!v; if (v && !location.search && /^\?/.test(v)) history.replaceState(null, '', location.pathname + v); } catch (e) {}
 if (/[?&]area=(cozinha|sala|bar|sup)(&|$)/.test(location.search)) document.documentElement.className = 'kds'; })();</script>
 <link rel="icon" type="image/png" sizes="48x48" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -27,6 +27,6 @@ if (/[?&]area=(cozinha|sala|bar|sup)(&|$)/.test(location.search)) document.docum
 <main id="ck"><div id="st" role="status">A abrir...</div><div id="app"></div></main>
 <div id="toast-root" role="status"></div><div id="sheet-root"></div>
 <script src="checklists-icones.js?v=20261227a"></script>
-<script src="checklists.js?v=20261227b"></script>
+<script src="checklists.js?v=20261227c"></script>
 </body>
 </html>
