@@ -7,11 +7,14 @@ const esc = s => U.esc(s).replace(/'/g, '&#39;'), toast = (t, ms) => tst(esc(t),
 const PAP = { requisitante: 'Pedir', armazem: 'Armazém', aprovisionista: 'Comprar e rever', aprovador: 'Aprovar', porcionador: 'Porcionar', cozinha: 'Receber na cozinha', barman: 'Bar' };
 const EST = { pedido: ['Por tratar', 'w'], revisto: ['Por aprovar', 'w'], aprovado: ['Aprovado, em compra', 'ok'], enviado: ['Enviado, por confirmar', 'w'], entregue: ['Entregue', 'ok'], concluido: ['Concluído', 'ok'], rejeitado: ['Rejeitado', 'c'], anulado: ['Anulado', 'p'] };
 const S = { eu: null, config: {}, pedidos: [], artigos: [], mapa: {}, equipa: [], categorias: [], todos: null, por: { pode: false, padroes: [], lotes: [], feitos: [] } };
-const V = { p: {}, pb: '', tab: '', r: {}, uid: {}, lotes: {}, busca: '', ver: 'abertos', cb: '', carr: { tipo: 'transferencia', destino: 'Cozinha', linhas: {} }, bb: '', bv: '', ct: { linhas: {} } };
-try { const c = JSON.parse(localStorage.getItem('cnb-pedido') || 'null'); if (c && c.linhas) V.carr = c; } catch (e) {}
+// Dentro do KDS a página abre com ?area=cozinha ou ?area=bar: destino fixo, pedido próprio dessa área e sem o menu da plataforma.
+const AREA = (/^(cozinha|bar)$/.exec(new URLSearchParams(location.search).get('area') || '') || [''])[0], DEST = { cozinha: 'Cozinha', bar: 'Bar' }[AREA] || '';
+const CHP = 'cnb-pedido' + (AREA ? '-' + AREA : ''), doHash = () => decodeURIComponent(location.hash.slice(1)).toLowerCase();
+const V = { cz: '', p: {}, pb: '', tab: doHash(), r: {}, uid: {}, lotes: {}, busca: '', ver: 'abertos', cb: '', carr: { tipo: 'transferencia', destino: DEST || 'Cozinha', linhas: {} }, bb: '', bv: '', ct: { linhas: {} } };
+try { const c = JSON.parse(localStorage.getItem(CHP) || 'null'); if (c && c.linhas) V.carr = c; } catch (e) {}
 try { const c = JSON.parse(localStorage.getItem('cnb-contagem') || 'null'); if (c && c.linhas && Date.now() - (c.em || 0) < 432e5) V.ct = c; } catch (e) {} // contagem a meio, até 12 horas
 const guardaC = () => { V.ct.em ||= Date.now(); try { localStorage.setItem('cnb-contagem', JSON.stringify(V.ct)); } catch (e) {} };
-const guarda = () => { try { localStorage.setItem('cnb-pedido', JSON.stringify(V.carr)); } catch (e) {} };
+const guarda = () => { try { localStorage.setItem(CHP, JSON.stringify(V.carr)); } catch (e) {} };
 const num = t => { t = String(t ?? '').trim().replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
 const q = n => n == null ? '0' : String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const un = l => l.peso ? 'kg' : 'un', qu = (n, l) => q(n) + ' ' + un(l), mt = U.fmt, pu = n => (Math.round(n * 100) / 100).toLocaleString('pt-PT', { maximumFractionDigits: 2 }) + ' MT';
@@ -27,6 +30,9 @@ const comprado = l => soma(l.compras, 'qtd'), falta = l => Math.max(0, Math.roun
 const val = (k, d) => V.r[k] ?? d ?? '';
 const linhasC = f => S.pedidos.flatMap(p => p.linhas.flatMap(l => l.compras.filter(c => f(c, l, p)).map(c => ({ c, l, p }))));
 
+// a entrada da equipa só devolve o nome da página: a área e o separador ficam guardados e voltam depois do PIN (ver aprovisionamento.html)
+const entrar = () => { if (AREA) try { sessionStorage.setItem('cnb-apr-volta', location.search + location.hash); } catch (e) {} return U.loginUI(); };
+
 // ---------- dados ----------
 async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
 async function ler() {
@@ -40,7 +46,7 @@ async function actualizar(auto) {
   if (auto && (document.hidden || $('sheet-root').innerHTML || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName))) return;
   try { await ler(); lido = true; render(); }
   catch (e) {
-    if (/JWT|sess|expir/i.test(e.message || '')) return U.loginUI();
+    if (/JWT|sess|expir/i.test(e.message || '')) return entrar();
     if (e.code === '42501') { $('app').innerHTML = $('tabs').innerHTML = ''; $('st').textContent = 'Esta conta não tem acesso aos pedidos e compras. Fale com a gerência.'; return; }
     $('st').textContent = lido ? 'Sem ligação. O que vê pode estar desactualizado.' : 'Não foi possível abrir. Verifique a internet; a página tenta de novo sozinha.';
   }
@@ -78,15 +84,16 @@ const fila = {
   aprovar: () => S.pedidos.filter(p => p.tipo === 'compra' && ['pedido', 'revisto'].includes(p.estado)),
   visto: () => linhasC((c, l, p) => c.acima && !c.visto && !p.bloq),
   comprar: () => S.pedidos.filter(p => p.tipo === 'compra' && p.estado === 'aprovado').flatMap(p => p.linhas.filter(l => !l.fechada && falta(l) > 0).map(l => ({ l, p }))),
-  receber: () => S.pedidos.filter(p => p.prec), transito: () => S.pedidos.filter(p => p.estado === 'enviado'),
+  receber: () => S.pedidos.filter(p => p.prec && (!DEST || p.destino === DEST)), transito: () => S.pedidos.filter(p => p.estado === 'enviado'),
   entregar: () => S.pedidos.filter(p => p.tipo === 'transferencia' && p.estado === 'pedido'),
   entrar: () => linhasC(c => !c.entrada), minimo: () => (S.bar ? S.bar.itens : []).filter(x => x.baixo)
 };
+const comBar = () => !!S.bar && AREA !== 'cozinha';
 const TABS = [
-  ['receber', 'Receber', () => fila.receber().length || tem('cozinha') || tem('barman'), () => fila.receber().length, 'presencas'],
-  ['bar', 'Bar', () => !!S.bar, () => tem('barman') ? fila.minimo().length : 0, 'bar'],
-  ['abertas', 'Garrafas abertas', () => !!S.bar, () => S.abertas.filter(x => x.pode).length, 'bar'],
-  ['contagem', 'Contagem do bar', () => !!S.bar, null, 'registo'],
+  ['receber', 'Receber', () => fila.receber().length || tem('cozinha') || tem('barman') || !!AREA, () => fila.receber().length, 'presencas'],
+  ['bar', 'Bar', comBar, () => tem('barman') ? fila.minimo().length : 0, 'bar'],
+  ['abertas', 'Garrafas abertas', comBar, () => S.abertas.filter(x => x.pode).length, 'bar'],
+  ['contagem', 'Contagem do bar', comBar, null, 'registo'],
   ['pedir', 'Pedir', () => tem('requisitante') || tem('cozinha') || tem('barman') || arm() || S.eu.gestor], ['rever', 'Rever pedidos', () => tem('aprovisionista'), () => fila.rever().length],
   ['aprovar', 'Aprovar', () => tem('aprovador'), () => fila.aprovar().filter(p => p.estado === 'revisto' && !p.bloq).length + fila.visto().length],
   ['comprar', 'Comprar', () => tem('aprovisionista'), () => fila.comprar().length], ['armazem', 'Armazém', arm, () => fila.entregar().length + fila.entrar().length],
@@ -101,17 +108,18 @@ function render() {
 
 const VISTA = {
   pedir() {
-    const c = V.carr, sob = S.eu.sobar; if (sob) { c.tipo = 'transferencia'; c.destino = 'Bar'; } const L = Object.entries(c.linhas), tipo = (k, t) => `<button type="button" class="btn" data-tipo="${k}" aria-pressed="${c.tipo === k}">${t}</button>`;
+    const c = V.carr, sob = S.eu.sobar; if (DEST && !podeArea()) return `<section><h2>Novo pedido</h2>${vazio(`A sua conta não pode fazer pedidos para ${DEST === 'Bar' ? 'o bar' : 'a cozinha'}. Fale com a gerência.`)}</section>`;
+    if (sob) { c.tipo = 'transferencia'; c.destino = 'Bar'; } if (DEST) c.destino = DEST; const coz = AREA === 'cozinha'; const L = Object.entries(c.linhas), tipo = (k, t) => `<button type="button" class="btn" data-tipo="${k}" aria-pressed="${c.tipo === k}">${t}</button>`;
     return `<section><h2>Novo pedido</h2>${sob ? '' : `<div class="seg">${tipo('transferencia', 'Tirar do armazém')}${tipo('compra', 'Comprar')}</div>`}
       <p class="sm muted">${c.tipo === 'compra' ? 'A aprovisionista revê o pedido e a gestora aprova.' : 'Não precisa de aprovação. O armazém prepara e envia; quem recebe confirma na página.'}</p>
-      <div class="cp"><label>Para onde<select id="c-dest">${(sob ? ['Bar'] : c.tipo === 'compra' ? ['Cozinha', 'Bar', 'Armazém', 'Loja'] : ['Cozinha', 'Bar', 'Loja']).map(d => `<option${d === c.destino ? ' selected' : ''}>${d}</option>`).join('')}</select></label>
+      <div class="cp">${DEST ? `<div class="lb">Para onde<b class="dest">${DEST}</b></div>` : `<label>Para onde<select id="c-dest">${(sob ? ['Bar'] : c.tipo === 'compra' ? ['Cozinha', 'Bar', 'Armazém', 'Loja'] : ['Cozinha', 'Bar', 'Loja']).map(d => `<option${d === c.destino ? ' selected' : ''}>${d}</option>`).join('')}</select></label>`}
       <label>Para quando (se houver data)<input type="date" id="c-para" min="${hojeS()}" value="${esc(c.para || '')}"></label><label class="ck"><input type="checkbox" id="c-urg"${c.urgente ? ' checked' : ''}>Urgente</label></div></section>
-      <section><h2>Artigos</h2><div class="cp"><label>Procurar por nome ou SKU<input type="search" id="busca" value="${esc(V.busca)}" autocomplete="off" placeholder="Por exemplo, camarão"></label></div>
-      <div class="row" style="margin-top:8px"><span class="sm muted">${sob ? '' : `Stock do Loyverse${S.config.sinc ? ' às ' + U.hhmm(S.config.sinc) + ' de ' + Etq.dt(S.config.sinc.slice(0, 10)) : ''}`}</span><button type="button" class="btn ghost sm" data-sinc>Actualizar stock</button></div><div id="res"></div></section>
-      <section><h2>No pedido</h2>${L.length ? L.map(([v, x]) => { const a = S.mapa[v]; return a ? `<div class="ln ed"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já pedido ou em compra: ${qu(a.curso, a)}.` : ''}</span>${!sob && c.tipo === 'transferencia' && num(x.q) > Number((a.s || {})['Armazém'] || 0) ? '<br><span class="sm av">Mais do que o stock do armazém no Loyverse.</span>' : ''}</div>
+      <section><h2>Artigos</h2><div class="cp"><label>${coz ? 'Procurar na lista ou outro artigo' : 'Procurar por nome ou SKU'}<input type="search" id="busca" value="${esc(V.busca)}" autocomplete="off" placeholder="Por exemplo, camarão"></label></div>
+      <div class="row" style="margin-top:8px"><span class="sm muted">${sob ? '' : `Stock do Loyverse${S.config.sinc ? ' às ' + U.hhmm(S.config.sinc) + ' de ' + Etq.dt(S.config.sinc.slice(0, 10)) : ''}`}</span><button type="button" class="btn ghost sm" data-sinc>Actualizar stock</button></div>${coz ? '<p class="muted">Escreva a quantidade nos artigos de que precisa.</p>' : ''}<div id="res"></div></section>
+      <section><h2>No pedido</h2>${coz ? `<div id="noped">${noPedido()}</div>` : L.length ? L.map(([v, x]) => { const a = S.mapa[v]; return a ? `<div class="ln ed"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já pedido ou em compra: ${qu(a.curso, a)}.` : ''}</span>${!sob && c.tipo === 'transferencia' && num(x.q) > Number((a.s || {})['Armazém'] || 0) ? '<br><span class="sm av">Mais do que o stock do armazém no Loyverse.</span>' : ''}</div>
         <div class="cx"><label class="lb">Quantidade (${un(a)})<input data-cq="${esc(v)}" value="${esc(x.q)}" ${dec}></label><button type="button" class="btn" data-tira="${esc(v)}">Tirar</button></div></div>` : ''; }).join('') : '<p class="muted">Procure um artigo e toque nele para o juntar.</p>'}
       <label class="lb" style="margin-top:12px">Nota (se for preciso)<textarea id="c-nota" rows="2" maxlength="500">${esc(c.nota || '')}</textarea></label></section>
-      <div class="fixo"><span>${L.length === 1 ? '1 artigo' : L.length + ' artigos'}</span><button type="button" class="btn primary" data-enviar${L.length ? '' : ' disabled'}>Enviar pedido</button></div>`;
+      <div class="fixo"><span id="c-tot">${L.length === 1 ? '1 artigo' : L.length + ' artigos'}</span><button type="button" class="btn primary" data-enviar${L.length ? '' : ' disabled'}>Enviar pedido</button></div>`;
   },
   rever() {
     const P = fila.rever(), R = S.pedidos.filter(p => p.tipo === 'compra' && p.estado === 'revisto');
@@ -223,9 +231,22 @@ const VISTA = {
 };
 const linhaDef = (t, k, nome, c, extra) => `<div class="gr" data-def="${t}" data-id="${esc(k)}"><div>${esc(nome)}${extra || ''}</div><label class="ck"><input type="checkbox" data-c${c.compravel ? ' checked' : ''}>Compra-se</label><label class="ck"><input type="checkbox" data-e${c.etiqueta ? ' checked' : ''}>Etiqueta</label>${campoP('m', 'Congelado ou seco', c.validade)}${campoP('f', 'Refrigerado', c.frio)}</div>`;
 const campoP = (k, t, p) => `<label class="lb">${t}<span class="pz"><input type="number" min="1" max="999" data-${k} value="${p ? parseInt(p, 10) : ''}"><select data-${k}u aria-label="Unidade"><option value="m">meses</option><option value="d"${p && p.endsWith('d') ? ' selected' : ''}>dias</option></select></span></label>`;
+// ---------- lista da cozinha (KDS): tudo o que entra nos pratos, já à vista, com a quantidade ao lado ----------
+const podeArea = () => S.eu.gestor || tem('requisitante') || arm() || tem(AREA === 'bar' ? 'barman' : 'cozinha');
+const GCZ = [['carnes', 'Carnes', /^(9Z-03|2R-07)/], ['aves', 'Aves', /^(9Z-05|2R-08)/], ['peixe', 'Peixe e mariscos', /^(9Z-04|2R-09)/], ['queijos', 'Queijos e charcutaria', /^3L-0[78]/], ['fruta', 'Fruta e outros do bar', /^9Z-01/], ['bebidas', 'Bebidas para cozinhar', /^(1B-|3L-0[1-6])/], ['resto', 'Legumes, mercearia e outros', /./]];
+const nomeCz = a => { const t = a.nome.replace(/^\s*stock\s+(de\s+)?/i, '').trim() || a.nome; return t.charAt(0).toUpperCase() + t.slice(1); };
+const grupoCz = a => GCZ.find(g => g[2].test(a.cat))[0], ordCz = (a, b) => nomeCz(a).localeCompare(nomeCz(b), 'pt');
+const noPedido = () => { const L = Object.entries(V.carr.linhas).filter(([v]) => S.mapa[v]); return L.length ? L.map(([v, x]) => { const a = S.mapa[v], n = num(x.q); return `<div class="ln"><div><b>${esc(nomeCz(a))}</b>${V.carr.tipo === 'transferencia' && n > Number((a.s || {})['Armazém'] || 0) ? '<br><span class="sm av">Mais do que o stock do armazém no Loyverse.</span>' : ''}</div><div class="cx"><b>${n > 0 ? qu(n, a) : 'Quantidade inválida'}</b><button type="button" class="btn" data-tira="${esc(v)}">Tirar</button></div></div>`; }).join('') : '<p class="muted">Ainda não escolheu artigos.</p>'; };
+function resultadosCz(b) {
+  const linha = a => `<div class="ln"><div><b>${esc(nomeCz(a))}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já em compra: ${qu(a.curso, a)}.` : ''}</span></div><div class="cx"><label class="lb">${a.peso ? 'Quilos' : 'Unidades'}<input data-czq="${esc(a.v)}" aria-label="Quantidade de ${esc(nomeCz(a))}" value="${esc((V.carr.linhas[a.v] || {}).q || '')}" ${dec}></label></div></div>`, C = S.artigos.filter(a => a.coz).sort(ordCz);
+  if (b.length) { const R = S.artigos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); }).sort((x, y) => (y.coz ? 1 : 0) - (x.coz ? 1 : 0) || ordCz(x, y)); return R.length ? `<div class="cz">${R.slice(0, 60).map(linha).join('')}</div>${R.length > 60 ? `<p class="sm muted">Há mais ${R.length - 60}. Escreva mais letras.</p>` : ''}` : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos não se podem pedir.</p>'; }
+  if (!C.length) return vazio('A lista da cozinha ainda não foi copiada do Loyverse. Procure o artigo pelo nome.');
+  const G = GCZ.map(([k, t]) => [k, t, C.filter(a => grupoCz(a) === k)]).filter(g => g[2].length), bt = (k, t, n) => `<button type="button" class="btn" data-cz="${k}" aria-pressed="${V.cz === k}">${t} (${n})</button>`;
+  return `<div class="seg">${bt('', 'Todos', C.length)}${G.map(([k, t, X]) => bt(k, t, X.length)).join('')}</div>${G.filter(g => !V.cz || g[0] === V.cz).map(([, t, X]) => `<h3 class="gcz">${t}</h3><div class="cz">${X.map(linha).join('')}</div>`).join('')}`;
+}
 function resultados() {
-  const b = chave(V.busca).split(/\s+/).filter(Boolean), el = $('res'); if (!b.length) { el.innerHTML = ''; return; }
-  const R = S.artigos.filter(a => { const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); });
+  const b = chave(V.busca).split(/\s+/).filter(Boolean), el = $('res'); if (!el) return; if (AREA === 'cozinha') { el.innerHTML = resultadosCz(b); return; } if (!b.length) { el.innerHTML = ''; return; }
+  const R = S.artigos.filter(a => { if (AREA === 'bar' && !a.bar) return false; const n = chave(a.nome + ' ' + a.sku); return b.every(x => n.includes(x)); });
   el.innerHTML = R.length ? R.slice(0, 30).map(a => `<div class="ln"><div><b>${esc(a.nome)}</b><br><span class="sm muted">${stock(a.s, a)}${a.curso ? ` Já pedido ou em compra: ${qu(a.curso, a)}.` : ''}</span></div><div class="cx"><button type="button" class="btn" data-junta="${esc(a.v)}"${V.carr.linhas[a.v] ? ' disabled' : ''}>${V.carr.linhas[a.v] ? 'No pedido' : 'Juntar'}</button></div></div>`).join('') + (R.length > 30 ? `<p class="sm muted">Há mais ${R.length - 30}. Escreva mais letras.</p>` : '')
     : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos e outros artigos compostos não se podem pedir.</p>';
 }
@@ -331,7 +352,7 @@ const A = {
     if (L.some(x => x.qtd !== p.linhas.find(l => l.id === x.id).ent) && val('rcn.' + id).trim().length < 3) return toast('Chegou uma quantidade diferente da enviada. Escreva o motivo.');
     if (await grava('apr_movimento', 'receber', { id, nota: val('rcn.' + id), linhas: L }, 'Recepção confirmada.')) p.linhas.forEach(l => delete V.r['rc.' + l.id]); },
   falta(id) { const p = pid(id), c = V.carr = { tipo: 'compra', destino: 'Armazém', linhas: {}, nota: 'Para o pedido n.º ' + p.num + ' (' + p.destino + ')' }; p.linhas.forEach(l => { const f = l.ped - Math.max(0, Number((l.s || {})['Armazém'] || 0)); if (f > 0 && S.mapa[l.v]) c.linhas[l.v] = { q: q(f) }; }); guarda(); V.tab = 'pedir'; render(); scrollTo(0, 0); },
-  bver(k) { V.bv = k; render(); },
+  bver(k) { V.bv = k; render(); }, cz(k) { V.cz = k; resultados(); },
   repor() { const c = V.carr; if (c.destino !== 'Bar' || c.tipo !== 'transferencia') V.carr = { tipo: 'transferencia', destino: 'Bar', linhas: {} }; fila.minimo().filter(x => x.ha && S.mapa[x.v] && !V.carr.linhas[x.v]).forEach(x => { V.carr.linhas[x.v] = { q: q(x.sug) }; }); guarda(); V.tab = 'pedir'; render(); scrollTo(0, 0); toast('Confira as quantidades antes de enviar.'); },
   mom(k) { V.ct.m = k; guardaC(); render(); },
   contar() {
@@ -410,6 +431,7 @@ document.addEventListener('click', e => { const b = e.target.closest('#apr butto
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.k) { V.r[d.k] = t.value; const c = t.closest('[data-compra]'); if (c) conta(c); const p = t.closest('[data-aprov]'); if (p) { let s = 0; pid(p.dataset.aprov).linhas.forEach(l => { const v = (num(val('aq.' + l.id, q(l.prop ?? l.ped))) || 0) * l.custo; s += v; if (l.custo) p.querySelector(`[data-vl="${l.id}"]`).textContent = `${pu(l.custo)} por ${un(l)}, cerca de ${mt(v)}`; }); p.querySelector('[data-tot]').textContent = mt(s); } }
+  else if (d.czq) { if (t.value.trim()) (V.carr.linhas[d.czq] ||= {}).q = t.value; else delete V.carr.linhas[d.czq]; guarda(); const n = Object.keys(V.carr.linhas).length; $('noped').innerHTML = noPedido(); $('c-tot').textContent = n === 1 ? '1 artigo' : n + ' artigos'; document.querySelector('[data-enviar]').disabled = !n; }
   else if (d.cq) { V.carr.linhas[d.cq].q = t.value; guarda(); }
   else if ('lq' in d || 'lvD' in d || 'le' in d) { const x = V.lotes[t.closest('[data-ent]').dataset.ent][Number(d.lq ?? d.lvD ?? d.le)]; x['lq' in d ? 'q' : 'lvD' in d ? 'v' : 'n'] = t.value; }
   else if (d.p) { V.p[d.p] = t.value; contaP(); }
@@ -437,9 +459,10 @@ document.addEventListener('change', async e => {
     if (await grava('apr_configurar', cat ? 'categoria' : 'artigo', { ...p, ...(cat ? { nome: S.categorias[g.dataset.id].nome } : { v: g.dataset.id }) }, 'Guardado.')) { await lerArtigos(); if (!cat) render(); } return; }
   else return; guarda();
 });
-$('a-sair').addEventListener('click', async () => { sess.clear(); try { await sb.auth.signOut(); } catch (e) {} location.replace('entrar.html'); });
+$('a-sair').addEventListener('click', async () => { sess.clear(); try { await sb.auth.signOut(); } catch (e) {} if (AREA) entrar(); else location.replace('entrar.html'); });
+addEventListener('hashchange', () => { if (!lido || !doHash()) return; V.tab = doHash(); render(); scrollTo(0, 0); });
 (async () => {
-  try { const { data } = await sb.auth.getSession(); if (!data || !data.session) return U.loginUI(); } catch (e) { return U.loginUI(); }
+  try { const { data } = await sb.auth.getSession(); if (!data || !data.session) return entrar(); } catch (e) { return entrar(); }
   await actualizar(); setInterval(() => actualizar(true), 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(true); });
 })();
 })();
