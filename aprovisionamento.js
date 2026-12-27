@@ -33,6 +33,13 @@ const linhasC = f => S.pedidos.flatMap(p => p.linhas.flatMap(l => l.compras.filt
 // a entrada da equipa só devolve o nome da página: a área e o separador ficam guardados e voltam depois do PIN (ver aprovisionamento.html)
 const entrar = () => { if (AREA) try { sessionStorage.setItem('cnb-apr-volta', location.search + location.hash); } catch (e) {} return U.loginUI(); };
 
+// No KDS o ecrã é de todos: a sessão termina sozinha ao fim de 5 minutos sem toques, também se a página tiver sido fechada entretanto.
+const TOQUE = 'cnb-apr-toque', PARADO = 3e5; let avisado = false, aSair = false;
+const parado = () => { try { return Date.now() - Number(localStorage.getItem(TOQUE) || 0); } catch (e) { return 0; } };
+const tocou = () => { if (aSair || (parado() < 3000 && !avisado)) return; avisado = false; try { localStorage.setItem(TOQUE, Date.now()); } catch (e) {} };
+async function termina() { aSair = true; sess.clear(); try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} return entrar(); }
+function vigia() { if (aSair || aGravar) return; const t = parado(); if (t >= PARADO) return termina(); if (t >= PARADO - 3e4 && !avisado) { avisado = true; toast('A sessão termina dentro de 30 segundos. Toque no ecrã para continuar.', 9000); } }
+
 // ---------- dados ----------
 async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
 async function ler() {
@@ -551,6 +558,7 @@ $('a-sair').addEventListener('click', async () => { sess.clear(); try { await sb
 addEventListener('hashchange', () => { if (!lido || !doHash()) return; V.tab = doHash(); render(); scrollTo(0, 0); });
 (async () => {
   try { const { data } = await sb.auth.getSession(); if (!data || !data.session) return entrar(); } catch (e) { return entrar(); }
+  if (AREA) { if (parado() >= PARADO) return termina(); tocou(); ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove'].forEach(k => document.addEventListener(k, tocou, { passive: true, capture: true })); setInterval(vigia, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) vigia(); }); }
   await actualizar(); setInterval(() => actualizar(true), 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) actualizar(true); });
 })();
 })();
