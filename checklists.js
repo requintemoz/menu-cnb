@@ -7,8 +7,8 @@ const { sb } = U, $ = i => document.getElementById(i);
 const esc = s => U.esc(s).replace(/'/g, '&#39;'), toast = (t, ms) => U.toast(esc(t), ms || 3500);
 const ic = (n, c) => window.CKI.svg(n, c);
 const AREAS = { cozinha: 'Cozinha', sala: 'Sala', bar: 'Bar', sup: 'Supervisão' };
-const SEG = [['ab', 'Abertura'], ['sv', 'Serviço'], ['fe', 'Fecho'], ['s', 'Semana'], ['m', 'Mês'], ['r', 'Regras']];
-const MOM = { ab: 'abertura', sv: 'serviço', fe: 'fecho' };
+const SEG = [['ab', 'Início do dia'], ['sv', 'Ao longo do dia'], ['fe', 'Fecho do dia', 'ou saída do turno'], ['s', 'Semana'], ['m', 'Mês'], ['r', 'Regras']];
+const MOM = { ab: 'início do dia', sv: 'ao longo do dia', fe: 'fecho do dia' };
 // dentro do KDS a página abre com ?area=cozinha (ou sala, bar, sup): área fixa e sem o menu da plataforma
 const AREA = (/^(cozinha|sala|bar|sup)$/.exec(new URLSearchParams(location.search).get('area') || '') || [''])[0];
 const CHAVE_AP = 'cnb-ck-aparelho';
@@ -113,13 +113,13 @@ function renderArea() {
       ${deServ.length ? `<optgroup label="De serviço hoje">${deServ.map(opt).join('')}</optgroup>` : ''}${outros.length ? `<optgroup label="${deServ.length ? 'Outras pessoas' : 'Pessoas'}">${outros.map(opt).join('')}</optgroup>` : ''}</select></label>
   </div>
   ${S.pessoa ? `<p class="ck-filtro">A mostrar as tarefas de <b>${esc(S.d.mapaP[S.pessoa].nome)}</b> (${S.d.mapaP[S.pessoa].cargos.map(cargoN).map(esc).join(', ')}). <button type="button" class="lnk" id="ck-limpa">Ver todos</button></p>` : ''}
-  <div class="ck-seg" role="tablist">${SEG.map(([k, n]) => `<button type="button" role="tab" data-seg="${k}" aria-selected="${S.seg === k}"><span>${n}</span><i>${conta(k)}</i></button>`).join('')}</div>
+  <p class="ck-mom">Momento</p><div class="ck-seg" role="tablist" aria-label="Momento">${SEG.map(([k, n, x]) => `<button type="button" role="tab" data-seg="${k}" aria-selected="${S.seg === k}"><span>${n}</span>${x ? `<small>${x}</small>` : ''}<i>${conta(k)}</i></button>`).join('')}</div>
   <div class="ck-lista">${lista.length ? lista.map(cartao).join('') : vazio(S.seg === 'r' ? 'Sem regras para esta escolha.' : 'Nada para fazer aqui. Bom trabalho.')}</div>
-  ${S.seg === 'fe' && lista.length && lista.every(feita) ? '<p class="ck-fim">Fecho completo.</p>' : ''}`;
+  ${S.seg === 'fe' && lista.length && lista.every(feita) ? '<p class="ck-fim">Fecho do dia completo.</p>' : ''}`;
 }
 function cartao(t) {
   const e = est(t), ok = feita(t), nn = ok && e.estado === 'nao_necessario', ab = !!S.aberto[t.id], regra = t.freq === 'r';
-  const sub = [S.cargo || S.pessoa ? '' : esc(cargoN(t.cargo)), t.hora ? esc(t.hora) : '', t.freq !== 'd' && t.freq !== 'r' ? 'na ' + MOM[t.momento] : '',
+  const sub = [S.cargo || S.pessoa ? '' : esc(cargoN(t.cargo)), t.hora ? esc(t.hora) : '', t.freq !== 'd' && t.freq !== 'r' ? 'no ' + MOM[t.momento] : '',
     ok ? `<span class="ck-quemfez">${nn ? 'Não foi necessário' : 'Feito'}${e.pessoa ? ' por ' + esc(e.pessoa) : ''}, ${hm(e.em)}</span>` : ''].filter(Boolean).join(', ');
   const passos = (t.passos || []).filter(p => p.t);
   return `<article class="tk${ok ? (nn ? ' nn' : ' ok') : ''}${t.critico && !ok ? ' crit' : ''}${regra ? ' regra' : ''}" data-id="${t.id}">
