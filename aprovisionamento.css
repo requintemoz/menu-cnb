@@ -27,3 +27,4 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:
 .kds .top .brand,.kds .a-quem a{display:none}.kds .top{padding-block:4px}.kds .a-quem span{display:inline;margin-right:10px;font-weight:600}
 .dest{color:var(--ink);font-size:17px;min-height:44px;display:flex;align-items:center}.gcz{margin-top:22px!important}
 .cz{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));column-gap:30px;margin-top:8px}#apr .cz input{min-height:48px;font-size:18px}
+.rec{display:grid;gap:3px;text-align:right;align-self:stretch;align-content:start}.rec b{color:var(--ink);font-size:18px;min-height:48px;display:flex;align-items:center;justify-content:flex-end}
