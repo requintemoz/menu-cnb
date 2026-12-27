@@ -44,6 +44,7 @@
     email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/>',
     seta: '<path d="M9 5l7 7-7 7"/>',
     actualizar: '<path d="M20 11a8 8 0 0 0-14.6-4.5L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L21 15"/><path d="M21 20v-5h-5"/>',
+    checklists: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8.5l1.5 1.5 2.5-3M8 15l1.5 1.5 2.5-3M14.5 9h2M14.5 15.5h2"/>',
     pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.2 4.2-6.5 8-6.5s7 2.3 8 6.5"/>'
   };
   // separadores e páginas sem ícone próprio usam o mais próximo

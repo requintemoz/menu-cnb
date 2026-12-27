@@ -23,4 +23,15 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:
 @media(max-width:640px){.a-quem span{display:none}.gr{grid-template-columns:1fr 1fr}.gr>:first-child{grid-column:1/-1}.ln.ed{grid-template-columns:minmax(0,1fr)}.ln.ed .cx{justify-content:flex-start}}
 .eb{border-top:1px solid var(--line);padding:12px 0}.ev .etq{width:200px;margin:0 0 10px}.ep{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin-top:8px}.eb .btn.ghost{margin-top:8px}
 #apr summary{cursor:pointer;min-height:32px;padding:4px 0}
+/* Dentro do KDS (?area=cozinha ou ?area=bar): sem o menu da plataforma, só o nome de quem entrou e Sair */
+.kds .top .brand,.kds .a-quem a{display:none}.kds .top{padding-block:4px}.kds .a-quem span{display:inline;margin-right:10px;font-weight:600}
+.dest{color:var(--ink);font-size:17px;min-height:44px;display:flex;align-items:center}.gcz{margin-top:22px!important}
+.cz{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));column-gap:30px;margin-top:8px}#apr .cz input{min-height:48px;font-size:18px}
+.rec{display:grid;gap:3px;text-align:right;align-self:stretch;align-content:start}.rec b{color:var(--ink);font-size:18px;min-height:48px;display:flex;align-items:center;justify-content:flex-end}
+/* contagem: cada sala é uma caixa com as geleiras e prateleiras desenhadas lá dentro */
+.sala{background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:16px;margin-top:18px}#apr .sala h3{font-family:var(--display);font-weight:500;font-size:21px}
+.moveis{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;margin-top:12px}.movel{display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--bg);border:2px solid transparent;border-radius:14px;padding:12px 8px 10px;color:var(--ink);font:inherit;text-align:center;cursor:pointer}
+.movel svg{width:100%;max-width:130px;height:auto;display:block;margin-bottom:4px}.movel b{font-size:15px;line-height:1.25}.movel small{color:var(--muted);font-size:14px}.movel:hover,.movel:focus-visible{border-color:var(--accent)}.movel.feito{border-color:var(--ok,#2e7d4f)}.movel.feito small{color:var(--ok,#2e7d4f);font-weight:700}
+.mv-cimo{display:flex;gap:16px;align-items:center;margin:14px 0 6px}.mv-ic{flex:none;width:84px}.mv-ic svg{width:100%;height:auto;display:block}
+.bebs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:8px;margin-top:8px}.beb{min-height:52px;border:2px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-weight:600;padding:8px 12px;text-align:left;cursor:pointer}.beb small{display:block;font-weight:400;color:var(--muted);font-size:13px}.beb[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.beb[aria-pressed=true] small{color:inherit;opacity:.85}
 .so{position:absolute;width:1px;height:1px;opacity:0;min-height:0!important}label.btn{cursor:pointer;position:relative}label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
