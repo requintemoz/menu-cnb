@@ -39,3 +39,4 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:
 #qv{width:100%;max-height:46vh;object-fit:cover;border-radius:12px;background:#000;display:block;margin-top:10px}#qv[hidden]{display:none}
 .qm{border:2px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:10px}.qm p{margin:0 0 6px}.qm ul{margin:0 0 6px;padding-left:20px}.qm.bom{border-color:var(--ok,#2e7d4f)}.qm.avisa{border-color:var(--warn);background:var(--warn-tint)}.qm.mau{border-color:var(--crit);background:var(--crit-tint)}
 .ql1{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:4px}#apr section>.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+#apr input[aria-invalid=true]{border-color:var(--crit);outline:2px solid var(--crit)}.sheet .seg .btn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
