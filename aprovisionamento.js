@@ -43,7 +43,7 @@ function vigia() { if (aSair || aGravar) return; const t = parado(); if (t >= PA
 // ---------- dados ----------
 async function rpc(fn, a) { const { data, error } = await sb.rpc(fn, a || {}); if (error) throw error; return data; }
 async function ler() {
-  const [d, por] = await Promise.all([rpc('apr_ler'), rpc('apr_porcoes_ler')]), antes = S.config.sinc; Object.assign(S, d); S.por = por; S.bar = d.eu.gestor || d.eu.sup || d.eu.papeis.includes('barman') ? await rpc('apr_bar_ler') : null; S.abertas = S.bar ? await rpc('apr_garrafas', { p_accao: 'ler' }) : []; S.equipa = d.equipa || []; S.categorias = d.categorias || [];
+  const [d, por, etq] = await Promise.all([rpc('apr_ler'), rpc('apr_porcoes_ler'), rpc('apr_etiquetas_ler')]), antes = S.config.sinc; Object.assign(S, d); S.por = por; S.etq = etq; S.bar = d.eu.gestor || d.eu.sup || d.eu.papeis.includes('barman') ? await rpc('apr_bar_ler') : null; S.abertas = S.bar ? await rpc('apr_garrafas', { p_accao: 'ler' }) : []; S.equipa = d.equipa || []; S.categorias = d.categorias || [];
   if (!S.artigos.length || antes !== d.config.sinc) await lerArtigos();
   $('a-quem').textContent = S.eu.nome; $('st').textContent = d.config.sinc ? '' : 'Os artigos do Loyverse ainda não foram copiados.';
 }
@@ -154,8 +154,8 @@ const VISTA = {
   },
   armazem() {
     const T = fila.entregar(), E = fila.entrar();
-    return `<section><h2>Entregar à cozinha, ao bar e à loja</h2>${T.length ? T.map(p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: <b>${qu(l.ped, l)}</b>. <span class="muted">${stock(l.s, l)}</span></span></div><div class="cx"><label class="lb">Enviar (${un(l)})${inp('en.' + l.id, q(l.ped), dec)}</label></div></div>`).join('')}
-        <label class="lb">Nota (se for preciso)${inp('enn.' + p.id, '', 'maxlength="300"')}</label><div class="actions"><button type="button" class="btn primary" data-entregar="${p.id}">Enviar</button>${p.linhas.some(l => Number((l.s || {})['Armazém'] || 0) < l.ped) ? `<button type="button" class="btn" data-falta="${p.id}">Pedir a compra do que falta</button>` : ''}</div></div>`).join('') : vazio('Não há pedidos ao armazém.')}</section>
+    return `<section><div class="row"><h2>Entregar à cozinha, ao bar e à loja</h2>${S.etq.pode ? '<button type="button" class="btn" data-lerq="">Ver uma etiqueta</button>' : ''}</div>${T.length ? T.map(p => `<div class="pd">${cab(p)}${p.linhas.map(l => `<div class="ln ed"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: <b>${qu(l.ped, l)}</b>. <span class="muted">${stock(l.s, l)}</span></span>${lidasL(l)}</div><div class="cx"><label class="lb">Enviar (${un(l)})${inp('en.' + l.id, q(l.ped), dec)}</label></div></div>`).join('')}
+        <label class="lb">Nota (se for preciso)${inp('enn.' + p.id, '', 'maxlength="300"')}</label><div class="actions">${S.etq.pode ? `<button type="button" class="btn" data-lerq="${p.id}">Ler etiquetas</button>` : ''}<button type="button" class="btn primary" data-entregar="${p.id}">Enviar</button>${p.linhas.some(l => Number((l.s || {})['Armazém'] || 0) < l.ped) ? `<button type="button" class="btn" data-falta="${p.id}">Pedir a compra do que falta</button>` : ''}</div></div>`).join('') : vazio('Não há pedidos ao armazém.')}</section>
     ${fila.retidos().length ? `<section><h2>À espera da supervisão</h2><p class="muted">Têm quantidades fora do normal. Só se preparam depois de confirmados.</p>${fila.retidos().map(p => `<div class="ln"><div><b>${esc(p.destino)}, pedido n.º ${p.num}</b><br><span class="sm muted">Por ${esc(p.por)}, ${quando(p.em)}</span></div></div>`).join('')}</section>` : ''}
     ${fila.transito().length ? `<section><h2>Enviado, à espera de quem recebe</h2>${fila.transito().map(p => `<div class="ln"><div><b>${esc(p.destino)}, pedido n.º ${p.num}</b><br><span class="sm muted">${p.linhas.filter(l => l.ent > 0).map(l => esc(l.nome) + ' ' + qu(l.ent, l)).join('; ')}</span></div><div>${espera(p)}</div></div>`).join('')}</section>` : ''}
       <section><h2>Confirmar a entrada das compras</h2>${E.length ? E.map(entrada).join('') : vazio('Não há compras por dar entrada.')}</section>`;
@@ -288,7 +288,7 @@ function resultados() {
     : '<p class="muted" style="margin-top:10px">Nenhum artigo com esse nome. Os pratos e outros artigos compostos não se podem pedir.</p>';
 }
 async function resultadosDef() {
-  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', g: 850, por: S.eu.nome, entrada: hojeS(), validade: prazo(hojeS(), '6m') }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
+  const c = $('amostra'); if (c) { c.innerHTML = ''; const x = Etq.desenha({ nome: 'Lombo de vaca', g: 850, por: S.eu.nome, entrada: hojeS(), validade: prazo(hojeS(), '6m'), cod: 'CNBEEXEMPLO' }, S.config.etq_larg, S.config.etq_alt, 8); x.className = 'etq'; c.appendChild(x); }
   const b = chave(V.cb).split(/\s+/).filter(Boolean); if (!b.length) { $('resDef').innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); }
   if (!$('resDef')) return;
@@ -307,7 +307,7 @@ function contaP() {
 }
 const valP = (x, s) => { const l = S.por.lotes.find(o => String(o.id) === String(V.p.lote || '')); let d = prazo(hojeS(), s === 'c' ? x.val : s === 'r' ? x.frio : ''); if (d && l && l.validade && l.validade < d && (s === 'r' || l.cons === 'c')) d = l.validade; return d; };
 function escolheP(v, lote) { V.p = { v, lote: lote || '', L: {} }; S.por.padroes.filter(x => x.v === v).forEach(x => { const s = x.val && x.frio ? '' : x.val ? 'c' : 'r'; V.p.L[x.id] = { s, v: s ? valP(x, s) : '' }; }); }
-const etqP = (f, L) => etiquetas(L.map(x => ({ nome: Etq.limpo(x.nome), g: Math.round(x.kg * 1000 / x.doses * (x.emb || 1)), rotulo: 'Porção', por: f.por || S.eu.nome, entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })));
+const etqP = (f, L) => { const E = L.map(x => ({ porc: x.id, nome: Etq.limpo(x.nome), g: Math.round(x.kg * 1000 / x.doses * (x.emb || 1)), rotulo: 'Porção', por: f.por || S.eu.nome, entrada: f.dia, validade: x.validade, copias: Math.min(200, Math.ceil(x.doses / (x.emb || 1))) })); return E; };
 async function resultadosPad() {
   const b = chave(V.pb).split(/\s+/).filter(Boolean), el = $('resPad'); if (!b.length) { el.innerHTML = ''; return; }
   if (!S.todos) try { S.todos = await rpc('apr_artigos_lista', { p_todos: true }); } catch (e) { return toast(e.message); } if (!$('resPad')) return;
@@ -362,21 +362,79 @@ const gramas = t => { t = String(t ?? '').trim(); return num(/^\d{1,3}([.,]\d{3}
 const nomeEtq = l => (S.mapa[l.v] || {}).etn || Etq.limpo(l.nome);
 // l = [{ nome, entrada, validade, rotulo, copias, g, por }]. Antes de imprimir mostra-se sempre a etiqueta, para pôr o peso (e, se for preciso, várias embalagens com pesos diferentes)
 function etiquetas(l) {
-  l = l.filter(e => e.copias > 0).map(e => ({ ...e, P: [{ g: e.g ? q(e.g) : '', n: e.copias }] })); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config;
-  const conta = () => l.reduce((s, e) => s + e.P.reduce((t, p) => t + p.n, 0), 0), et = (e, p) => ({ nome: e.nome, entrada: e.entrada, validade: e.validade, rotulo: e.rotulo, por: e.por, g: gramas(p.g) || 0, copias: p.n }), titulo = () => { const n = conta(); $('et').textContent = n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'; };
+  l = l.filter(e => e.copias > 0).map(e => ({ ...e, P: [{ g: e.g ? q(e.g) : '', n: e.copias, k: 0 }] })); if (!l.length) return; const { etq_larg: w, etq_alt: h } = S.config;
+  const folha = crypto.randomUUID(); let kk = 0;
+  // cada etiqueta de papel leva um código só seu, criado na base antes de imprimir; imprimir outra vez a mesma folha mantém os códigos
+  const comCod = async R => { const f = R.filter(x => x.fixo), N = R.filter(x => !x.fixo).flatMap(x => Array.from({ length: x.copias }, (_, c) => ({ ...x, copias: 1, pos: x.i + '.' + x.k + '.' + c }))); if (!N.length) return f;
+    const r = await rpc('apr_etiquetar', { p_accao: 'criar', p: { folha, etiquetas: N.map(x => ({ pos: x.pos, ent: x.ent || '', porc: x.porc || '', nome: x.nome, g: x.g || 0 })) } }); return f.concat(N.map(x => ({ ...x, cod: r.codigos[x.pos] }))); };
+  const faz = async (b, fn, antes) => { const R = lista(); if (!R) return; b.disabled = true; let feito = false; try { await antes; const C = await comCod(R); feito = true; await fn(C); } catch (e) { if (feito) rpc('apr_etiquetar', { p_accao: 'cancelar', p: { folha } }).catch(() => {}); // não saiu no papel: não conta; repetir volta a activá-las
+    toast(/fetch|network|load failed/i.test(e.message || '') ? 'Sem ligação. A etiqueta precisa da internet para receber o seu código.' : e.message, 7000); if ($('em')) $('em').textContent = e.message; } if (b.isConnected) b.disabled = false; };
+  const conta = () => l.reduce((s, e) => s + e.P.reduce((t, p) => t + p.n, 0), 0), et = (e, p) => ({ nome: e.nome, entrada: e.entrada, validade: e.validade, rotulo: e.rotulo, por: e.por, g: gramas(p.g) || 0, copias: p.n, ent: e.ent, porc: e.porc, k: p.k, cod: e.cod || 'CNBEEXEMPLO' }), titulo = () => { const n = conta(); $('et').textContent = n === 1 ? 'Imprimir 1 etiqueta' : 'Imprimir ' + n + ' etiquetas'; };
   const ver = i => { const c = Etq.desenha(et(l[i], l[i].P[l[i].u || 0] || l[i].P[0]), w, h, 8), k = $('ex' + i); c.className = 'etq'; k.innerHTML = ''; k.appendChild(c); };
   const linhas = i => l[i].P.map((p, j) => `<div class="cp ep"><label>Peso (gramas)<input data-eg="${i},${j}" value="${esc(p.g)}" ${dec} placeholder="Por exemplo, 850"></label><label>Etiquetas<input type="number" min="0" max="200" data-en="${i},${j}" value="${p.n}"></label>${j ? `<button type="button" class="btn" data-ex="${i},${j}">Tirar</button>` : ''}</div>`).join('');
   const lista = () => { const L = l.flatMap(e => e.P.map(p => ({ e, p }))); for (const { e, p } of L) if (p.n > 0 && String(p.g).trim() && !(gramas(p.g) > 0 && gramas(p.g) <= 100000)) { $('em').textContent = 'O peso de ' + e.nome + ' não é válido. Escreva só o número, em gramas.'; return null; }
-    if (l.some(e => e.nome.trim().length < 2)) { $('em').textContent = 'Falta o nome na etiqueta.'; return null; } const R = L.filter(x => x.p.n > 0).map(x => et(x.e, x.p)); if (!R.length) { $('em').textContent = 'Indique quantas etiquetas quer.'; return null; } $('em').textContent = ''; return R; };
-  U.openSheet(`<div id="etqf"><h3 id="et"></h3>${l.map((e, i) => `<div class="eb"><div class="ev" id="ex${i}"></div><label class="lb">Nome na etiqueta<input data-et="${i}" maxlength="60" value="${esc(e.nome)}"></label><div id="ep${i}">${linhas(i)}</div><button type="button" class="btn sm ghost" data-ea="${i}">Outra embalagem com outro peso</button></div>`).join('')}
+    if (l.some(e => e.nome.trim().length < 2)) { $('em').textContent = 'Falta o nome na etiqueta.'; return null; } const R = L.filter(x => x.p.n > 0).map(x => ({ ...et(x.e, x.p), i: l.indexOf(x.e), fixo: !!x.e.cod })); if (!R.length) { $('em').textContent = 'Indique quantas etiquetas quer.'; return null; } $('em').textContent = ''; return R; };
+  U.openSheet(`<div id="etqf"><h3 id="et"></h3>${l.map((e, i) => `<div class="eb"><div class="ev" id="ex${i}"></div>${e.cod ? '<p class="sm muted">Sai com o mesmo código. Deite fora a etiqueta estragada.</p>' : `<label class="lb">Nome na etiqueta<input data-et="${i}" maxlength="60" value="${esc(e.nome)}"></label><div id="ep${i}">${linhas(i)}</div><button type="button" class="btn sm ghost" data-ea="${i}">Outra embalagem com outro peso</button>`}</div>`).join('')}
     <p id="em" class="cr" role="alert"></p><div class="actions">${Etq.suporta() ? `<button type="button" class="btn primary" id="e1">${Etq.ligada() ? 'Imprimir' : 'Ligar a B21 e imprimir'}</button>` : ''}<button type="button" class="btn" id="e2">Janela de impressão</button><button type="button" class="btn" id="e3">Guardar imagem</button><button type="button" class="btn" id="e4">Fechar</button></div></div>`, () => {
     titulo(); l.forEach((e, i) => ver(i)); const F = $('etqf'), par = t => t.split(',').map(Number);
     F.oninput = ev => { const d = ev.target.dataset; if (d.et) { l[d.et].nome = ev.target.value; ver(+d.et); } else if (d.eg) { const [i, j] = par(d.eg); l[i].P[j].g = ev.target.value; l[i].u = j; ver(i); } else if (d.en) { const [i, j] = par(d.en); l[i].P[j].n = Math.min(200, Math.max(0, Math.round(Number(ev.target.value)) || 0)); titulo(); } };
-    F.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.ea) { const i = +b.dataset.ea; l[i].P.push({ g: '', n: 1 }); $('ep' + i).innerHTML = linhas(i); titulo(); const x = $('ep' + i).querySelectorAll('[data-eg]'); x[x.length - 1].focus(); } else if (b.dataset.ex) { const [i, j] = par(b.dataset.ex); l[i].P.splice(j, 1); l[i].u = 0; $('ep' + i).innerHTML = linhas(i); ver(i); titulo(); } };
-    if ($('e1')) $('e1').onclick = async () => { const R = lista(); if (!R) return; $('e1').disabled = true; try { await Etq.ligar(mudouImp); toast('A imprimir...', 30000); await Etq.imprimir(R, w, h); toast('Impressão terminada.'); U.closeSheet(); } catch (e) { toast('A impressão não acabou.'); if ($('em')) { $('em').textContent = e.message; $('e1').disabled = false; } } };
-    $('e2').onclick = () => { const R = lista(); if (R) Etq.janela(R, w, h); }; $('e4').onclick = U.closeSheet;
-    $('e3').onclick = () => { const R = lista(); if (R) R.forEach((e, i) => { const a = document.createElement('a'); a.href = Etq.desenha(e, w, h, 12).toDataURL('image/png'); a.download = 'etiqueta_' + chave(e.nome).replace(/[^a-z0-9]+/g, '_') + (i ? '_' + (i + 1) : '') + '.png'; a.click(); }); };
+    F.onclick = ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.ea) { const i = +b.dataset.ea; l[i].P.push({ g: '', n: 1, k: ++kk }); $('ep' + i).innerHTML = linhas(i); titulo(); const x = $('ep' + i).querySelectorAll('[data-eg]'); x[x.length - 1].focus(); } else if (b.dataset.ex) { const [i, j] = par(b.dataset.ex); l[i].P.splice(j, 1); l[i].u = 0; $('ep' + i).innerHTML = linhas(i); ver(i); titulo(); } };
+    if ($('e1')) $('e1').onclick = () => { if (!lista()) return; const liga = Etq.ligar(mudouImp); liga.catch(() => {}); faz($('e1'), async R => { toast('A imprimir...', 30000); await Etq.imprimir(R, w, h); toast('Impressão terminada.'); U.closeSheet(); }, liga); };
+    $('e2').onclick = () => faz($('e2'), R => Etq.janela(R, w, h)); $('e4').onclick = U.closeSheet;
+    $('e3').onclick = () => faz($('e3'), R => R.forEach((e, i) => { const a = document.createElement('a'); a.href = Etq.desenha(e, w, h, 12).toDataURL('image/png'); a.download = 'etiqueta_' + chave(e.nome).replace(/[^a-z0-9]+/g, '_') + (i ? '_' + (i + 1) : '') + '.png'; a.click(); }));
   });
+}
+
+// ---------- leitura das etiquetas (QR) ----------
+const lidasP = l => S.etq.lidas.filter(e => e.linha === l.id), kgL = L => L.every(e => e.g > 0) ? Math.round(soma(L, 'g')) / 1000 : 0, nEtq = n => n === 1 ? '1 etiqueta' : n + ' etiquetas';
+const lidasL = l => { const L = lidasP(l), kg = l.peso && kgL(L); return L.length ? `<br><span class="sm"><span class="pill ok">${nEtq(L.length)} ${L.length === 1 ? 'lida' : 'lidas'}${kg ? ', ' + q(kg) + ' kg' : ''}</span>${kg && kg !== num(val('en.' + l.id, q(l.ped))) ? ` <button type="button" class="btn sm" data-usa="${l.id}|${kg}">Enviar ${q(kg)} kg</button>` : ''}${L.some(e => e.antiga) ? ' <span class="av">Havia igual mais antigo.</span>' : ''}</span>` : S.etq.ha[l.v] ? `<br><span class="sm muted">${nEtq(S.etq.ha[l.v])} no armazém.</span>` : ''; };
+const dizE = e => `<b>${esc(e.nome)}</b>${e.g ? ', ' + Etq.peso(Number(e.g)) : ''}<br><span class="sm">${e.porcao ? 'Porção de' : 'Entrada de'} ${Etq.dt(e.entrada)}, ${e.validade ? 'validade ' + Etq.dt(e.validade) : 'sem validade'}</span>`;
+const script = src => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+// câmara: usa o leitor do próprio Chrome quando existe; senão, a biblioteca jsQR. Pára sozinha quando a folha se fecha
+async function camara(v, aoLer, pausa) {
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }); } catch (e) { return 'Não foi possível abrir a câmara. Autorize a câmara no navegador ou escreva o código que está por baixo do QR.'; }
+  const fim = () => st.getTracks().forEach(t => t.stop()); if (!v.isConnected) return fim(); v.srcObject = st; await v.play().catch(() => {});
+  let det = null; try { if (window.BarcodeDetector && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {} if (!det && !window.jsQR) try { await script('lib/jsqr.js?v=1.4.0'); } catch (e) { fim(); return 'Não foi possível carregar o leitor. Verifique a internet.'; }
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  (async function ciclo() { if (!v.isConnected) return fim(); if (!pausa() && v.videoWidth) { let t = ''; try { if (det) t = ((await det.detect(v))[0] || {}).rawValue || ''; else { const k = Math.min(1, 800 / v.videoWidth); c.width = v.videoWidth * k; c.height = v.videoHeight * k; g.drawImage(v, 0, 0, c.width, c.height); t = (window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height) || {}).data || ''; } } catch (e) {} if (t && v.isConnected) await aoLer(t); } setTimeout(ciclo, 160); })();
+  return '';
+}
+// com pedido: junta a etiqueta ao pedido e avisa se houver igual mais antigo (só avisa, não impede). Sem pedido: mostra a etiqueta e deixa dar baixa
+function leitor(ped) {
+  const p = ped && pid(ped); let ult = '', em = 0, ocupado = false, parou = false, mudou = false;
+  const acaba = () => { U.closeSheet(); if (mudou) actualizar(); }, api = (a, d) => rpc('apr_etiquetar', { p_accao: a, p: d });
+  const lista = async () => { if (!p) return; try { S.etq = await rpc('apr_etiquetas_ler'); } catch (e) {} if ($('ql')) $('ql').innerHTML = p.linhas.map(l => { const L = lidasP(l); return `<div class="ln"><div><b>${esc(l.nome)}</b><br><span class="sm">Pedido: ${qu(l.ped, l)}. ${L.length ? `Lido: ${nEtq(L.length)}${l.peso && kgL(L) ? ', ' + q(kgL(L)) + ' kg' : ''}.` : S.etq.ha[l.v] ? 'Falta ler.' : 'Sem etiquetas no armazém.'}</span>${L.map(e => `<div class="ql1 sm"><span>${esc(e.codigo.slice(4))}, ${Etq.dt(e.entrada)}${e.g ? ', ' + Etq.peso(Number(e.g)) : ''}</span><button type="button" class="btn sm ghost" data-qt="${e.codigo}">Tirar</button></div>`).join('')}</div></div>`; }).join(''); };
+  const mostra = (cls, h) => { const x = $('qm'); if (x) { x.className = 'qm ' + cls; x.innerHTML = h; } };
+  const antigas = A => `<ul>${A.map(a => `<li>${nEtq(a.n)}: entrada de ${Etq.dt(a.entrada)}${a.validade ? ', validade ' + Etq.dt(a.validade) : ''} (${a.codigos.slice(0, 3).map(c => esc(c.slice(4))).join(', ')}${a.codigos.length > 3 ? '...' : ''})</li>`).join('')}</ul>`;
+  async function ler(t) {
+    const c = String(t || '').trim(); if (!c || ocupado || (c === ult && Date.now() - em < 3000)) return; ocupado = true; ult = c; em = Date.now();
+    try {
+      const r = await api('ler', { codigo: c, pedido: ped || '' }), e = r.etiqueta, A = r.antigas || []; if (navigator.vibrate) navigator.vibrate(r.ok && !A.length ? 80 : [120, 80, 120]);
+      const onde = e && (e.saida ? `Saiu em ${quando(e.saida)}, pedido n.º ${e.pedido}, ${esc(e.destino)}.` : e.baixa ? `Baixa em ${quando(e.baixa)}: ${esc(e.motivo)}.` : e.linha ? `Separada para o pedido n.º ${e.pedido}.` : 'Está no armazém.'), fora = e && e.fora ? '<p class="cr">A validade já passou.</p>' : '';
+      if (!r.ok) mostra('mau', `<p><b>${esc(r.erro)}</b></p>${e ? `<p>${dizE(e)}</p><p class="sm">${onde}</p>` : ''}`);
+      else if (!p) { const d = !e.saida && !e.baixa; mostra(e.fora ? 'mau' : d && A.length ? 'avisa' : 'bom', `<p>${dizE(e)}</p><p class="sm">${onde}</p>${fora}${d && A.length ? `<p><b>Há igual mais antigo, que deve sair primeiro:</b></p>${antigas(A)}` : ''}${d ? `<div class="actions"><button type="button" class="btn" data-qb='${JSON.stringify([e.codigo])}'>Dar baixa</button></div>` : e.baixa ? `<div class="actions"><button type="button" class="btn" data-qr="${e.codigo}">Voltar a pôr no armazém</button></div>` : ''}`); }
+      else { mudou = true; if (A.length && !r.repetida) { parou = true; mostra('avisa', `<p><b>Atenção: há igual mais antigo no armazém.</b></p><p>Leu: ${dizE(e)}</p>${fora}<p>Deve sair primeiro:</p>${antigas(A)}<div class="actions"><button type="button" class="btn primary" data-qt="${e.codigo}">Trocar pelo mais antigo</button><button type="button" class="btn" data-qs>Levar este na mesma</button><button type="button" class="btn" data-qb='${JSON.stringify(A.flatMap(a => a.codigos))}'>O mais antigo já não existe</button></div>`); } else mostra(e.fora ? 'mau' : 'bom', `<p>${r.repetida ? 'Já estava lida: ' : 'Lida: '}${dizE(e)}</p>${fora}`); await lista(); }
+    } catch (x) { ult = ''; mostra('mau', `<p><b>${esc(/fetch|network|load failed/i.test(x.message || '') ? 'Sem ligação. Tente de novo.' : x.message)}</b></p>`); }
+    ocupado = false;
+  }
+  U.openSheet(`<div id="qf"><h3>${p ? `Etiquetas do pedido n.º ${p.num}, ${esc(p.destino)}` : 'Ver uma etiqueta'}</h3><video id="qv" playsinline muted></video><div id="qm" class="qm" role="status"><p>Aponte a câmara ao QR da etiqueta.</p></div><form id="qc" class="cp"><label>Ou escreva o código por baixo do QR<input id="qi" autocomplete="off" autocapitalize="characters" maxlength="14"></label><button class="btn">Ler código</button></form><div id="ql"></div><div class="actions"><button type="button" class="btn primary" data-qx>${p ? 'Acabei de ler' : 'Fechar'}</button></div></div>`, () => {
+    lista(); camara($('qv'), ler, () => parou || ocupado).then(m => { if (m) { if ($('qv')) $('qv').hidden = true; mostra('', `<p>${m}</p>`); } });
+    $('qc').onsubmit = ev => { ev.preventDefault(); const v = $('qi').value; $('qi').value = ''; ult = ''; parou = false; ler(v); };
+    $('qf').onclick = async ev => { const b = ev.target.closest('button'), d = b && b.dataset; if (!d) return; try {
+      if ('qx' in d) acaba(); else if ('qs' in d) { parou = false; mostra('bom', '<p>Fica no pedido. Leia a etiqueta seguinte.</p>'); }
+      else if (d.qt) { await api('tirar', { codigo: d.qt }); mudou = true; parou = false; ult = ''; mostra('', '<p>Etiqueta tirada do pedido. Leia a que vai sair.</p>'); await lista(); }
+      else if (d.qr) { await api('repor', { codigo: d.qr }); mudou = true; mostra('bom', '<p>A etiqueta voltou a contar no armazém.</p>'); }
+      else if (d.qb) mostra('avisa', `<label class="lb">O que aconteceu? (${nEtq(JSON.parse(d.qb).length)})<input id="qw" maxlength="200" placeholder="Por exemplo, estragou-se ou já tinha saído"></label><div class="actions"><button type="button" class="btn primary" data-qz='${esc(d.qb)}'>Confirmar a baixa</button><button type="button" class="btn" data-qs>Voltar</button></div>`), parou = true;
+      else if (d.qz) { const m = $('qw').value.trim(); if (m.length < 3) return toast('Escreva o que aconteceu.'); await api('baixa', { codigos: JSON.parse(d.qz), motivo: m }); mudou = true; parou = false; mostra('bom', '<p>Baixa registada. Deixa de contar no armazém.</p>'); await lista(); }
+    } catch (x) { toast(x.message, 6000); } };
+  });
+}
+// etiquetas já feitas de uma entrada ou de uma porção: imprimir de novo a mesma (igual código) ou fazer outra
+async function reEtq(k, base) {
+  let r; try { r = await rpc('apr_etiquetar', { p_accao: 'lote', p: k }); } catch (e) { return toast(e.message, 6000); } const L = r.etiquetas; if (!L.length) return etiquetas([base]);
+  const est = e => e.saida ? 'saiu, pedido n.º ' + e.pedido : e.baixa ? 'baixa: ' + e.motivo : 'no armazém';
+  U.openSheet(`<div id="rf"><h3>Etiquetas de ${esc(base.nome)}</h3>${L.map((e, i) => `<div class="ln"><div><b>${esc(e.codigo.slice(4))}</b>${e.g ? ', ' + Etq.peso(Number(e.g)) : ''}<br><span class="sm muted">${esc(est(e))}</span></div><div class="cx"><button type="button" class="btn" data-ri="${i}">Imprimir de novo</button></div></div>`).join('')}<div class="actions"><button type="button" class="btn" data-ri="n">Fazer outra etiqueta</button><button type="button" class="btn" data-ri="x">Fechar</button></div></div>`, () => {
+    $('rf').onclick = ev => { const b = ev.target.closest('[data-ri]'); if (!b) return; const i = b.dataset.ri; if (i === 'x') return U.closeSheet(); if (i === 'n') return etiquetas([{ ...base, copias: 1 }]); const e = L[i]; etiquetas([{ ...base, nome: e.nome, g: Number(e.g) || 0, por: e.por, cod: e.codigo, copias: 1 }]); }; });
 }
 
 // ---------- acções ----------
@@ -478,7 +536,10 @@ const A = {
   },
   rejeita(id) { pergunta('Rejeitar o pedido n.º ' + pid(id).num + '?', 'Quem pediu vê o motivo.', 'Rejeitar', m => grava('apr_gravar', 'decidir', { id, aprova: false, nota: m }, 'Pedido rejeitado.'), 'Motivo'); },
   visto(id) { grava('apr_compra', 'visto', { compra: id }, 'Diferença aceite.'); },
-  async entregar(id) { const p = pid(id), L = leQtd(p.linhas, 'en.', l => l.ped); if (L && await grava('apr_gravar', 'entregar', { id, nota: val('enn.' + id), linhas: L }, 'Enviado. Falta a confirmação de quem recebe.')) p.linhas.forEach(l => delete V.r['en.' + l.id]); },
+  lerq(id) { leitor(id); }, usa(k) { const [i, n] = k.split('|'); V.r['en.' + i] = q(Number(n)); render(); },
+  async entregar(id, _, sim) { const p = pid(id), L = leQtd(p.linhas, 'en.', l => l.ped); if (!L) return; const F = sim ? [] : p.linhas.filter(l => S.etq.ha[l.v] && !lidasP(l).length && L.find(x => x.id === l.id).qtd > 0);
+    if (F.length) return pergunta('Enviar sem ler as etiquetas?', 'Há etiquetas no armazém de ' + F.map(l => Etq.limpo(l.nome)).join(', ') + '. Se não as ler, continuam a contar como se lá estivessem.', 'Enviar na mesma', () => A.entregar(id, _, true));
+    if (await grava('apr_gravar', 'entregar', { id, nota: val('enn.' + id), linhas: L }, 'Enviado. Falta a confirmação de quem recebe.')) p.linhas.forEach(l => delete V.r['en.' + l.id]); },
   fechar(id) { const { l } = fila.comprar().find(x => String(x.l.id) === id); pergunta('Não comprar mais ' + l.nome + '?', comprado(l) ? 'Fica só com o que já foi comprado.' : 'O artigo sai da lista de compras.', 'Tirar da lista', m => grava('apr_compra', 'fechar_linha', { linha: l.id, nota: m }, 'Artigo tirado da lista.'), 'Motivo'); },
   async comprar() {
     const L = []; for (const { l } of fila.comprar()) { const a = val('cq.' + l.id), b = val('cv.' + l.id); if (!a && !b) continue; const n = num(a), v = num(b); if (!(n > 0)) return toast('Falta a quantidade comprada de ' + l.nome + '.'); if (isNaN(v)) return toast('Falta o total pago de ' + l.nome + '.'); L.push({ id: uid('c' + l.id), linha: l.id, qtd: n, valor: v, motivo: val('cm.' + l.id) }); }
@@ -491,7 +552,7 @@ const A = {
     const r = await grava('apr_compra', 'entrada', { compra: id, nota: val('ne.' + id), lotes: L }, 'Entrada confirmada.'); if (!r) return;
     delete V.lotes[id]; delete V.r['ne.' + id];
     if (porc) { const o = r.lotes.find(k => k.qtd > 0); if (o) { escolheP(l.v, o.id); V.tab = 'porcoes'; render(); scrollTo(0, 0); } return; }
-    etiquetas(r.lotes.map((o, i) => { const n = o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0; return { nome: nomeEtq(l), g: l.peso && n === 1 ? o.qtd * 1000 : 0, por: S.eu.nome, entrada: o.entrada, validade: o.validade, copias: n }; }));
+    etiquetas(r.lotes.map((o, i) => { const n = o.qtd > 0 ? Math.min(200, Math.max(0, Math.round(Number(F[i].n ?? (a.etq ? 1 : 0)) || 0))) : 0; return { ent: o.id, nome: nomeEtq(l), g: l.peso && n === 1 ? o.qtd * 1000 : 0, por: S.eu.nome, entrada: o.entrada, validade: o.validade, copias: n }; }));
   },
   entporc(id, b) { return A.entrada(id, b, true); },
   async porcionar() {
@@ -499,18 +560,18 @@ const A = {
     if (!c.U.length) return toast('Escreva quantas porções fez.'); if (isNaN(c.ap)) return toast('O peso aproveitado não é válido.');
     for (const { x, y } of c.U) { if (!/^[1-9]\d*$/.test(String(y.d || '').trim())) return toast('Falta o número de porções de ' + x.nome + '.'); if (!(num(y.kg) > 0)) return toast('Falta o peso das porções de ' + x.nome + '.'); if (!y.s) return toast('Escolha congelador ou frigorífico em ' + x.nome + '.'); if (!y.v) return toast('Falta a validade de ' + x.nome + '.'); }
     if (!c.ok) return toast('As porções e o aproveitado pesam mais do que o bruto. Confira os pesos.'); if (V.p.conf !== c.d) return toast('Confirme o desperdício de ' + q(c.d) + ' kg.'); if (c.passa && String(P.motivo || '').trim().length < 3) return toast('O desperdício passa o máximo. Escreva o motivo.');
-    const L = c.U.map(({ x, y }) => ({ nome: x.nome, emb: x.emb, doses: Number(y.d), kg: num(y.kg), validade: y.v })), r = await grava('apr_porcionar', 'porcionar', { id: P.id ||= crypto.randomUUID(), v: P.v, lote: P.lote || '', qtd: a.peso ? c.b : num(P.qtd), bruto: c.b, aproveitado: c.ap, desperdicio: c.d, motivo: c.passa ? P.motivo : '', porcoes: c.U.map(({ x, y }) => ({ padrao: x.id, doses: Number(y.d), kg: num(y.kg), cons: y.s, validade: y.v })) }, 'Porções guardadas.');
-    if (r) { V.p = {}; render(); etqP({ dia: r.dia || hojeS() }, L); }
+    const r = await grava('apr_porcionar', 'porcionar', { id: P.id ||= crypto.randomUUID(), v: P.v, lote: P.lote || '', qtd: a.peso ? c.b : num(P.qtd), bruto: c.b, aproveitado: c.ap, desperdicio: c.d, motivo: c.passa ? P.motivo : '', porcoes: c.U.map(({ x, y }) => ({ padrao: x.id, doses: Number(y.d), kg: num(y.kg), cons: y.s, validade: y.v })) }, 'Porções guardadas.');
+    if (r) { const f = S.por.feitos.find(x => x.id === P.id); V.p = {}; render(); if (f) etiquetas(etqP(f, f.porcoes)); }
   },
   plimpa() { V.p = {}; render(); },
-  petq(k) { const [i, j] = k.split('|'), f = S.por.feitos.find(x => x.id === i); etqP(f, f.porcoes.filter(x => String(x.id) === j)); },
+  petq(k) { const [i, j] = k.split('|'), f = S.por.feitos.find(x => x.id === i); reEtq({ porc: j }, etqP(f, f.porcoes.filter(x => String(x.id) === j))[0]); },
   panula(id) { const f = S.por.feitos.find(x => x.id === id); pergunta('Anular o porcionamento n.º ' + f.num + '?', 'A quantidade volta a ficar disponível para porcionar. Deite fora as etiquetas já impressas.', 'Anular', () => grava('apr_porcionar', 'anular', { id }, 'Registo anulado.')); },
   lvd(id) { grava('apr_porcionar', 'loyverse', { id }, 'Marcado como lançado.'); },
   pnovo(v) { const a = S.todos.find(x => x.v === v); fichaPad({ v, artigo: a.nome, val: a.val, frio: a.frio }); }, pedita(id) { fichaPad(S.por.padroes.find(x => x.id === id)); },
   ptira(id) { const x = S.por.padroes.find(k => k.id === id); pergunta('Tirar a porção ' + x.nome + '?', 'Deixa de se poder escolher. O que já foi feito fica no histórico.', 'Tirar', () => grava('apr_porcionar', 'tirar_padrao', { id }, 'Porção tirada.')); },
   anc(id) { pergunta('Corrigir esta compra?', 'O registo é apagado e o artigo volta à lista de compras, para o escrever de novo.', 'Corrigir', () => grava('apr_compra', 'anular_compra', { compra: id }, 'O artigo voltou à lista de compras.')); },
   lv(id) { grava('apr_compra', 'loyverse', { feito: true, entradas: [id] }, 'Marcado como lançado.'); }, lvp(id) { grava('apr_compra', 'loyverse', { feito: true, pedidos: [id] }, 'Marcado como lançado.'); },
-  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); etiquetas([{ nome: nomeEtq(x.l), g: x.l.peso ? o.qtd * 1000 : 0, por: x.c.ent_por, entrada: o.entrada, validade: o.validade, copias: 1 }]); },
+  reimp(id) { const x = linhasC(c => c.lotes.some(o => String(o.id) === id))[0], o = x.c.lotes.find(k => String(k.id) === id); reEtq({ ent: id }, { ent: o.id, nome: nomeEtq(x.l), g: x.l.peso ? o.qtd * 1000 : 0, por: x.c.ent_por, entrada: o.entrada, validade: o.validade, copias: 1 }); },
   async etnome(v, b) { const l = b.closest('.ln'), m = l.querySelector('[data-xm]').value.trim(); if (m && isNaN(num(m))) return toast('O mínimo não é válido.'); if (await grava('apr_configurar', 'nome_etiqueta', { v, nome: l.querySelector('input').value, bar: l.querySelector('[data-xb]').checked, bmin: m ? num(m) : '' }, 'Guardado.')) { await lerArtigos(); render(); } },
   async ligar(_, b) { b.disabled = true; try { await Etq.ligar(mudouImp); toast('Impressora ligada.'); } catch (e) { toast(e.message, 6000); } mudouImp(); },
   async pessoa(id) {
