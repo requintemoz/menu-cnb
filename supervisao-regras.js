@@ -6,9 +6,10 @@ const Eng = (() => {
   const SH = { M: 'Manhã', T: 'Tarde', N: 'Fecho', D: 'Dia inteiro' };
   const COD = { M: 'Manhã', T: 'Tarde', N: 'Fecho', D: 'Dia inteiro', F: 'Folga', FE: 'Férias', A: 'Ausente' };
   // equipas: a sala (garçons e runners) tem horas por dia; as outras têm horas fixas por turno, definidas nas regras
-  const EQ = { sala: 'Sala', caixa: 'Caixas e supervisoras', cozinha: 'Cozinha', bar: 'Bar', limpeza: 'Limpeza' };
+  const EQ = { sala: 'Sala', caixa: 'Caixas e supervisoras', cozinha: 'Cozinha', bar: 'Bar', limpeza: 'Limpeza', armazem: 'Armazém' };
   const DEQ = { caixa: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 2, mT: 2 }, cozinha: { Mi: '07:00', Mf: '15:00', Ti: '15:00', Tf: '23:00', mM: 6, mT: 6 },
-    bar: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 1, mT: 1 }, limpeza: { Mi: '06:00', Mf: '14:00', Ti: '14:00', Tf: '22:00', mM: 1, mT: 1 } };
+    bar: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 1, mT: 1 }, limpeza: { Mi: '06:00', Mf: '14:00', Ti: '14:00', Tf: '22:00', mM: 1, mT: 1 },
+    armazem: { Mi: '08:00', Mf: '13:00', Ti: '13:00', Tf: '17:00', mM: 2, mT: 2 } };
   const eqDe = p => (p && EQ[p.equipa]) ? p.equipa : 'sala';
   const teq = (cfg, e) => ({ ...DEQ[e], ...((cfg && cfg.eq) || {})[e] });
   const CFG = { pausa: 1, pausaDe: 9, descanso: 12, maxSeg: 6, hSem: 48, picoIni: 12, picoFim: 19, picoG: 4, picoR: 4, manhaG: 2, manhaR: 2, tardeG: 3, tardeR: 2 };
