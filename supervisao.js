@@ -12,11 +12,12 @@ let undo = null, pend = false, lido = false, ocupado = 0;
 const cfg = () => ({ ...E.CFG, ...S.regras }), get = d => S.days[d], dia = d => S.days[d] || E.novoDia(d), ds = () => E.week(V.seg);
 const TP = { e: 'Efectivo', a: 'Eventual com acordo', d: 'Contratado ao dia' }, n1 = x => String(Math.round(x * 10) / 10).replace('.', ',');
 const ordem = (a, b) => a[1].ordem - b[1].ordem || a[1].nome.localeCompare(b[1].nome);
-const eqDe = p => E.eqDe(p), naEq = (p, q) => q === 'todos' || eqDe(p) === (q || 'sala');
+const eqDe = p => E.eqDe(p), naEq = (p, q) => q === 'todos' || eqDe(p) === (q || 'sala') || (p.outras || []).includes(q || 'sala');
+const eqD = (y, id) => E.eqDia(y, id, S.staff), varias = id => !!(S.staff[id] && (S.staff[id].outras || []).length);
 const ppl = (t, q) => Object.entries(S.staff).filter(([, p]) => p.tipo === t && naEq(p, q)).sort(ordem);
 const todos = (q, D) => Object.entries(S.staff).filter(([id, p]) => naEq(p, q) && (p.activo || D.some(d => (get(d)?.as || {})[id] || (S.pres[d] || {})[id]?.e))).sort(ordem);
 const chips = (todosT) => `<div class="row s-seg" style="margin-top:10px">${Object.entries({ ...E.EQ, ...(todosT ? { todos: 'Todos' } : {}) }).map(([k, t]) => `<button type="button" class="btn" data-eq="${k}" aria-pressed="${V.eq === k}">${t}</button>`).join('')}</div>`;
-const lin = (y, k, id) => E.linha(y, k, S.staff[id], cfg());
+const lin = (y, k, id) => E.linha(y, k, E.pDia(y, id, S.staff[id]), cfg());
 const visiveis = (t, D, q) => ppl(t, q).filter(([id, p]) => p.activo || D.some(d => (get(d)?.as || {})[id] || (S.pres[d] || {})[id]?.e));
 const alertas = D => E.alertas(D, get, S.staff, cfg()).filter(a => !a.d || a.d >= hoje()); // os dias passados já não têm remédio
 const cheio = d => Object.values(get(d)?.as || {}).some(c => E.SH[c]);
@@ -30,8 +31,8 @@ async function ler() {
   if (error) throw error;
   if (marca !== ocupado || fila) return; // houve gravações entretanto: a próxima leitura traz o estado certo
   const days = {}, pres = {}, vendas = {}, avisos = {};
-  for (const d in data.dias) days[d] = { ...data.dias[d], as: {} };
-  data.turnos.forEach(([d, p, c, e, i, o, n]) => { (days[d] ||= E.novoDia(d)).as[p] = c; if (e || i || o || n) (pres[d] ||= {})[p] = { e, i, o, n }; });
+  for (const d in data.dias) days[d] = { ...data.dias[d], as: {}, eq: {} };
+  data.turnos.forEach(([d, p, c, e, i, o, n, q]) => { const y = days[d] ||= { ...E.novoDia(d), eq: {} }; y.as[p] = c; if (q) (y.eq ||= {})[p] = q; if (e || i || o || n) (pres[d] ||= {})[p] = { e, i, o, n }; });
   data.vendas.forEach(([d, p, x, y]) => (vendas[d] ||= {})[p] = [x, y]);
   data.enviados.forEach(([s, p, l]) => (avisos[s] ||= {})[p] = { d: l });
   Object.assign(S, { staff: data.pessoas, days, pres, vendas, avisos, regras: data.regras || {}, notas: data.avisos, eu: data.eu, equipa: data.equipa, de: a, ate: b }); lido = true;
@@ -61,12 +62,12 @@ function mudaDia(d, fn) { const y = structuredClone(dia(d)); fn(y); S.days[d] = 
 // aplica várias alterações de turnos: [{data, pessoa, codigo?, estado?, entrada?, saida?, nota?}]
 const CP = { estado: 'e', entrada: 'i', saida: 'o', nota: 'n' };
 function mudaTurnos(l, dias) {
-  const antes = l.map(x => { const p = (S.pres[x.data] || {})[x.pessoa] || {}; return { data: x.data, pessoa: x.pessoa, codigo: (get(x.data)?.as || {})[x.pessoa] || '', estado: p.e || '', entrada: p.i || '', saida: p.o || '', nota: p.n || '' }; });
-  (dias || []).forEach(y => S.days[y.data] = { ...(({ data, ...r }) => r)(structuredClone(y)), as: { ...(get(y.data)?.as || {}) } });
-  l.forEach(x => { const y = S.days[x.data] ||= E.novoDia(x.data); if ('codigo' in x) y.as[x.pessoa] = x.codigo; for (const k in CP) if (k in x) ((S.pres[x.data] ||= {})[x.pessoa] ||= {})[CP[k]] = x[k]; });
+  const antes = l.map(x => { const p = (S.pres[x.data] || {})[x.pessoa] || {}; return { data: x.data, pessoa: x.pessoa, codigo: (get(x.data)?.as || {})[x.pessoa] || '', ...('equipa' in x ? { equipa: (get(x.data)?.eq || {})[x.pessoa] || '' } : {}), estado: p.e || '', entrada: p.i || '', saida: p.o || '', nota: p.n || '' }; });
+  (dias || []).forEach(y => S.days[y.data] = { ...(({ data, ...r }) => r)(structuredClone(y)), as: { ...(get(y.data)?.as || {}) }, eq: { ...(get(y.data)?.eq || {}) } });
+  l.forEach(x => { const y = S.days[x.data] ||= E.novoDia(x.data); if ('codigo' in x) y.as[x.pessoa] = x.codigo; if ('equipa' in x) (y.eq ||= {})[x.pessoa] = x.equipa; for (const k in CP) if (k in x) ((S.pres[x.data] ||= {})[x.pessoa] ||= {})[CP[k]] = x[k]; });
   render(true); grava({ turnos: l, dias: dias || [] }); return antes;
 }
-function mudaPessoa(id, parte) { S.staff[id] = { nome: '', tipo: 'd', tel: '', activo: true, ordem: 60 + Object.keys(S.staff).length, equipa: 'sala', funcao: '', turno: '', hi: '', hf: '', ...S.staff[id], ...parte }; render(true); return grava({ pessoas: [{ id, ...S.staff[id] }] }); }
+function mudaPessoa(id, parte) { S.staff[id] = { nome: '', tipo: 'd', tel: '', activo: true, ordem: 60 + Object.keys(S.staff).length, equipa: 'sala', funcao: '', turno: '', hi: '', hf: '', outras: [], ...S.staff[id], ...parte }; render(true); return grava({ pessoas: [{ id, ...S.staff[id] }] }); }
 function pergunta(t, x, sim, fn) { $('dt').textContent = t; $('dx').textContent = x; $('ds').textContent = sim; $('ds').onclick = () => { $('dlg').close(); fn(); }; $('dlg').showModal(); }
 $('dn').onclick = () => $('dlg').close();
 
@@ -80,7 +81,7 @@ function presencas(d) {
   if (!l.length) return '<p class="muted">Ainda não há turnos marcados neste dia. Preencha a escala, ou use a página do mês para dias passados.</p><div class="row" style="margin-top:8px"><button type="button" class="btn" data-tab="escala">Abrir a escala</button><button type="button" class="btn" data-tab="mes">Abrir o mês</button></div>';
   const q = { P: 0, AT: 0, F: 0, J: 0 }; l.forEach(([id]) => { if (P[id]?.e) q[P[id].e]++; }); const falta = l.length - q.P - q.AT - q.F - q.J;
   return `<p>Presentes: ${q.P + q.AT}. Com atraso: ${q.AT}. Faltas: ${q.F + q.J}. Por registar: ${falta}.</p>${falta && d <= hoje() ? `<div class="row" style="margin-top:8px"><button type="button" class="btn" data-todos="${d}">Marcar os ${falta} em falta como presentes</button></div>` : ''}
-  <div class="ls">${['M', 'D', 'T', 'N'].map(k => l.filter(x => x[1] === k).sort((a, b) => ordem([0, S.staff[a[0]]], [0, S.staff[b[0]]])).map(([id]) => { const r = P[id] || {}; return `<div><div><b>${esc(S.staff[id].nome)}</b><br><span class="sm muted"><i class="cor c${k}"></i>${E.SH[k]}, ${lin(y, k, id)}${eqDe(S.staff[id]) !== 'sala' || S.staff[id].funcao ? '<br>' + esc(S.staff[id].funcao || E.EQ[eqDe(S.staff[id])]) : ''}</span></div><div class="row s-seg">${Object.entries(EST).map(([e, t]) => `<button type="button" class="btn" id="p_${id}_${e}" data-p="${d}|${id}|${e}" aria-pressed="${r.e === e}">${t}</button>`).join('')}${r.e === 'P' || r.e === 'AT' ? `<label>Entrou ${inp('pi_' + id, 'time', r.i, `data-pt="${d}|${id}|entrada"`)}</label><label>Saiu ${inp('po_' + id, 'time', r.o, `data-pt="${d}|${id}|saida"`)}</label>` : ''}${r.e === 'F' || r.e === 'J' ? `<label>Motivo ou substituto ${inp('pn_' + id, 'text', r.n, `maxlength="300" data-pt="${d}|${id}|nota"`)}</label>` : ''}</div></div>`; }).join('')).join('')}</div>`;
+  <div class="ls">${['M', 'D', 'T', 'N'].map(k => l.filter(x => x[1] === k).sort((a, b) => ordem([0, S.staff[a[0]]], [0, S.staff[b[0]]])).map(([id]) => { const r = P[id] || {}; return `<div><div><b>${esc(S.staff[id].nome)}</b><br><span class="sm muted"><i class="cor c${k}"></i>${E.SH[k]}, ${lin(y, k, id)}${varias(id) ? '<br>' + esc(E.EQ[eqD(y, id)]) : eqDe(S.staff[id]) !== 'sala' || S.staff[id].funcao ? '<br>' + esc(S.staff[id].funcao || E.EQ[eqDe(S.staff[id])]) : ''}</span></div><div class="row s-seg">${Object.entries(EST).map(([e, t]) => `<button type="button" class="btn" id="p_${id}_${e}" data-p="${d}|${id}|${e}" aria-pressed="${r.e === e}">${t}</button>`).join('')}${r.e === 'P' || r.e === 'AT' ? `<label>Entrou ${inp('pi_' + id, 'time', r.i, `data-pt="${d}|${id}|entrada"`)}</label><label>Saiu ${inp('po_' + id, 'time', r.o, `data-pt="${d}|${id}|saida"`)}</label>` : ''}${r.e === 'F' || r.e === 'J' ? `<label>Motivo ou substituto ${inp('pn_' + id, 'text', r.n, `maxlength="300" data-pt="${d}|${id}|nota"`)}</label>` : ''}</div></div>`; }).join('')).join('')}</div>`;
 }
 const TA = { esgotado: 'Não temos', promocao: 'Promoção', evento: 'Evento', informacao: 'Informação', urgente: 'Urgente' }, CA = { esgotado: 'crit', promocao: 'ok', evento: 'sea', informacao: 'grey', urgente: 'crit' };
 const vivo = a => a.activo && (!a.fim || new Date(a.fim) > new Date());
@@ -105,11 +106,14 @@ function vHoje() {
 function vEscala() { return (V.eq === 'sala' || V.eq === 'todos' ? vEscalaSala() : vEscalaEq()).replace('<section>', '<section>' + chips()); }
 const CODE = { M: 'Manhã', T: 'Tarde', N: 'Até ao fecho', D: 'Dia inteiro', F: 'Folga', FE: 'Férias', A: 'Ausente' }, DIA = q => ['cozinha', 'bar', 'armazem'].includes(q);
 const codigos = q => DIA(q) ? CODE : Object.fromEntries(Object.entries(CODE).filter(([k]) => k !== 'D'));
+// quem tem mais de um papel e nesse dia trabalha noutra equipa: a célula mostra onde está; escolher um turno aqui passa-a para esta equipa
+const outra = (id, d) => { const y = get(d), x = (y?.as || {})[id] || ''; if (V.eq === 'todos' || !varias(id) || !E.SH[x] || eqD(y, id) === V.eq) return '';
+  return `<td>${sel(`c_${id}_${d}`, { '': `${E.EQ[eqD(y, id)]}: ${CODE[x] || x}`, ...codigos(V.eq) }, '', `class="c${x} outra" data-c="${id}|${d}" title="Neste dia está em ${esc(E.EQ[eqD(y, id)])}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}, em ${esc(E.EQ[eqD(y, id)])}"`)}</td>`; };
 function vEscalaEq() {
-  const D = ds(), c = cfg(), q = E.teq(c, V.eq), temAnt = E.week(E.add(V.seg, -7)).some(d => Object.entries(get(d)?.as || {}).some(([i, x]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && x));
+  const D = ds(), c = cfg(), q = E.teq(c, V.eq), temAnt = E.week(E.add(V.seg, -7)).some(d => Object.entries(get(d)?.as || {}).some(([i, x]) => S.staff[i] && eqD(get(d), i) === V.eq && x));
   const L = todos(V.eq, D), fs = [...new Set(L.map(([, p]) => p.funcao || ''))];
-  const cel = (id, d) => { const x = (get(d)?.as || {})[id] || ''; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...codigos(V.eq) }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
-  const cob = D.map(d => { const l = Object.entries(get(d)?.as || {}).filter(([i, x]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && E.SH[x]), m = l.filter(x => x[1] === 'M' || x[1] === 'D').length, t = l.filter(x => x[1] !== 'M').length; return !l.length ? '<td class="muted">sem turnos</td>' : `<td><span class="${m < q.mM ? 'f' : ''}">${m} de ${q.mM} manhã</span><br><span class="${t < q.mT ? 'f' : ''}">${t} de ${q.mT} tarde</span></td>`; }).join('');
+  const cel = (id, d) => { const x = (get(d)?.as || {})[id] || '', o = outra(id, d); if (o) return o; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...codigos(V.eq) }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
+  const cob = D.map(d => { const l = Object.entries(get(d)?.as || {}).filter(([i, x]) => S.staff[i] && eqD(get(d), i) === V.eq && E.SH[x]), m = l.filter(x => x[1] === 'M' || x[1] === 'D').length, t = l.filter(x => x[1] !== 'M').length; return !l.length ? '<td class="muted">sem turnos</td>' : `<td><span class="${m < q.mM ? 'f' : ''}">${m} de ${q.mM} manhã</span><br><span class="${t < q.mT ? 'f' : ''}">${t} de ${q.mT} tarde</span></td>`; }).join('');
   const al = alertas(D).filter(a => a.tx.includes(E.EQ[V.eq].toLowerCase()) || L.some(([, p]) => a.tx.startsWith(p.nome + ':')));
   return `<section>${semana()}<p class="sm muted" style="margin-top:8px">Manhã: ${E.ht(q.Mi)} às ${E.ht(q.Mf)}. Tarde: ${E.ht(q.Ti)} às ${E.ht(q.Tf)}.${DIA(V.eq) ? ` Dia inteiro: ${E.ht(q.Mi)} às ${E.ht(q.Tf)}, conta na manhã e na tarde.` : ''}${V.eq === 'armazem' ? ' No armazém o turno normal é o Dia inteiro, com uma folga por semana a rodar; a supervisora pode pôr alguém só de manhã ou só à tarde. As horas são provisórias e o mínimo só avisa, não impede.' : ''}${V.eq === 'cozinha' ? ' Na cozinha, "Preencher com o turno habitual" alterna os dois grupos: num dia normal um grupo trabalha o dia inteiro e o outro descansa; nos dias de pico trabalham os dois, o grupo 1 (turno habitual Manhã) de manhã e o grupo 2 (Tarde) à tarde.' : ''} "Até ao fecho" vai da entrada da tarde ao fecho do dia. Quem tem horário próprio (por exemplo, das 18h ao fecho) aparece com ele nas mensagens. As horas mudam-se em Equipa e regras.</p>
   <div class="row" style="margin-top:10px"><button type="button" id="copiar" class="btn primary"${temAnt ? '' : ' disabled'}>Copiar semana anterior</button><button type="button" class="btn" id="proporEq">Preencher com o turno habitual</button><button type="button" class="btn" id="undo"${undo ? '' : ' disabled'}>Anular</button></div>
@@ -119,7 +123,7 @@ function vEscalaEq() {
 }
 function vEscalaSala() {
   const D = ds(), c = cfg(), temAnt = E.week(E.add(V.seg, -7)).some(cheio), v = V.dia, js = [...E.week(E.add(V.seg, -7)), ...D];
-  const cel = (id, d) => { const x = (get(d)?.as || {})[id] || ''; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...E.COD }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
+  const cel = (id, d) => { const x = (get(d)?.as || {})[id] || '', o = outra(id, d); if (o) return o; return `<td>${sel(`c_${id}_${d}`, { '': ' ', ...E.COD }, x, `class="c${x}" data-c="${id}|${d}" aria-label="${esc(S.staff[id].nome)}, ${E.dl(d)}"`)}</td>`; };
   const grupo = (t, tit) => { const l = visiveis(t, D, 'sala'); return `<tr class="gr"><th colspan="8">${tit}</th></tr>` + (l.length ? l.map(([id, p]) => `<tr><th class="n">${esc(p.nome)}</th>${D.map(d => cel(id, d)).join('')}</tr>`).join('') : '<tr><td colspan="8" class="muted">Ninguém registado. Acrescente em Equipa e regras.</td></tr>'); };
   const cob = k => `<tr class="cb"><th class="n">${E.SH[k]}</th>` + D.map(d => { const y = dia(d), ok = cheio(d), n = y.nec[k], q = E.conta(y, S.staff)[k], r = q.a + q.d, m = n.a + n.d; return !n.e && !m && !q.e && !r ? '<td class="muted">sem turno</td>' : `<td><span class="${ok && q.e < n.e ? 'f' : ''}">${q.e} de ${n.e} garçons</span><br><span class="${ok && r < m ? 'f' : ''}">${r} de ${m} runners</span></td>`; }).join('') + '</tr>';
   const al = alertas(D).filter(a => !Object.values(E.EQ).slice(1).some(n => a.tx.includes(n.toLowerCase())) && !Object.values(S.staff).some(p => eqDe(p) !== 'sala' && a.tx.startsWith(p.nome + ':'))), J = E.justica(js, get, S.staff, c), vag = D.reduce((s, d) => { if (!cheio(d) || d < hoje()) return s; const y = get(d), q = E.conta(y, S.staff); return s + ['M', 'T', 'N'].reduce((a, k) => a + Math.max(0, y.nec[k].a + y.nec[k].d - q[k].a - q[k].d), 0); }, 0);
@@ -191,7 +195,7 @@ function vAvisos() {
 const TU = { '': 'Sem turno habitual', M: 'Manhã', T: 'Tarde', N: 'Até ao fecho', D: 'Dia inteiro' }, tus = q => DIA(q) ? TU : Object.fromEntries(Object.entries(TU).filter(([k]) => k !== 'D'));
 function vEquipa() {
   const c = cfg(), r = (k, t) => `<label>${t}${inp('r_' + k, 'number', c[k], `min="0" max="200" data-r="${k}"`)}</label>`, n = V.dr, q = V.eq === 'todos' ? 'sala' : V.eq, sala = q === 'sala';
-  const lin = ([id, p]) => `<div class="eq f"><input id="e_${id}_nome" maxlength="60" value="${esc(p.nome)}" data-e="${id}|nome" aria-label="Nome">${sala ? '' : `<input id="e_${id}_funcao" maxlength="40" placeholder="Função" value="${esc(p.funcao)}" data-e="${id}|funcao" aria-label="Função de ${esc(p.nome)}">`}${sel(`e_${id}_tipo`, TP, p.tipo, `data-e="${id}|tipo" aria-label="Tipo"`)}${sel(`e_${id}_equipa`, E.EQ, eqDe(p), `data-e="${id}|equipa" aria-label="Equipa de ${esc(p.nome)}"`)}${sala ? '' : sel(`e_${id}_turno`, tus(q), p.turno || '', `data-e="${id}|turno" aria-label="Turno habitual de ${esc(p.nome)}"`)}<label class="sm">Horário próprio, entrada${inp(`e_${id}_hi`, 'time', p.hi || '', `data-e="${id}|hi"`)}</label><label class="sm">Saída (vazio: até ao fecho)${inp(`e_${id}_hf`, 'time', p.hf || '', `data-e="${id}|hf"`)}</label><input id="e_${id}_tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" value="${esc(p.tel)}" data-e="${id}|tel" aria-label="Telefone de ${esc(p.nome)}"><button type="button" class="btn" data-arq="${id}">${p.activo ? 'Arquivar' : 'Reactivar'}</button></div>`;
+  const lin = ([id, p]) => `<div class="eq f"><input id="e_${id}_nome" maxlength="60" value="${esc(p.nome)}" data-e="${id}|nome" aria-label="Nome">${sala ? '' : `<input id="e_${id}_funcao" maxlength="40" placeholder="Função" value="${esc(p.funcao)}" data-e="${id}|funcao" aria-label="Função de ${esc(p.nome)}">`}${sel(`e_${id}_tipo`, TP, p.tipo, `data-e="${id}|tipo" aria-label="Tipo"`)}${sel(`e_${id}_equipa`, E.EQ, eqDe(p), `data-e="${id}|equipa" aria-label="Equipa principal de ${esc(p.nome)}"`)}<span class="sm outras">Também trabalha em: ${Object.entries(E.EQ).filter(([k]) => k !== eqDe(p)).map(([k, t]) => `<label><input type="checkbox" data-out="${id}|${k}"${(p.outras || []).includes(k) ? ' checked' : ''}> ${esc(t)}</label>`).join(' ')}</span>${sala ? '' : sel(`e_${id}_turno`, tus(q), p.turno || '', `data-e="${id}|turno" aria-label="Turno habitual de ${esc(p.nome)}"`)}<label class="sm">Horário próprio, entrada${inp(`e_${id}_hi`, 'time', p.hi || '', `data-e="${id}|hi"`)}</label><label class="sm">Saída (vazio: até ao fecho)${inp(`e_${id}_hf`, 'time', p.hf || '', `data-e="${id}|hf"`)}</label><input id="e_${id}_tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" value="${esc(p.tel)}" data-e="${id}|tel" aria-label="Telefone de ${esc(p.nome)}"><button type="button" class="btn" data-arq="${id}">${p.activo ? 'Arquivar' : 'Reactivar'}</button></div>`;
   const tq = E.teq(c, q), rq = (k, t, tp) => `<label>${t}${inp('q_' + k, tp, tq[k], `${tp === 'number' ? 'min="0" max="60" ' : ''}data-q="${q}|${k}"`)}</label>`;
   const tit = sala ? { e: 'Garçons efectivos', a: 'Eventuais com acordo (runners)', d: 'Contratados ao dia' } : { e: 'Efectivos', a: 'Eventuais com acordo', d: 'Contratados ao dia' };
   return `<section>${chips()}<h2 style="margin-top:14px">Acrescentar pessoa: ${esc(E.EQ[q])}</h2><div class="eq f"><input id="x_nome" data-dr="nome" maxlength="60" placeholder="Nome" aria-label="Nome" value="${esc(n.nome)}">${sala ? '' : `<input id="x_funcao" data-dr="funcao" maxlength="40" placeholder="Função (por exemplo, Copeiro)" aria-label="Função" value="${esc(n.funcao)}">`}${sel('x_tipo', TP, n.tipo || 'd', 'data-dr="tipo" aria-label="Tipo"')}<input id="x_tel" data-dr="tel" type="tel" maxlength="30" placeholder="Telefone WhatsApp" aria-label="Telefone" value="${esc(n.tel)}"><button type="button" id="novo" class="btn primary">Acrescentar</button></div>
@@ -221,19 +225,19 @@ const guardaAviso = id => { const x = msgs().find(y => y.id === id); if (!x) ret
 const copia = async t => toast(await copiar(t) ? 'Texto copiado.' : 'Não foi possível copiar.');
 const temTurnos = () => ds().some(d => d >= hoje() && cheio(d));
 function trocaSemana(novos) { // novos: {data: dia completo}
-  const dias = [], l = [], old = []; for (const d in novos) { old.push(meta(d, dia(d))); dias.push(meta(d, novos[d])); new Set([...Object.keys(dia(d).as), ...Object.keys(novos[d].as)]).forEach(p => l.push({ data: d, pessoa: p, codigo: novos[d].as[p] || '' })); }
-  const antes = mudaTurnos(l, dias); undo = { l: antes.map(({ data, pessoa, codigo }) => ({ data, pessoa, codigo })), dias: old }; render(true);
+  const dias = [], l = [], old = []; for (const d in novos) { old.push(meta(d, dia(d))); dias.push(meta(d, novos[d])); new Set([...Object.keys(dia(d).as), ...Object.keys(novos[d].as)]).forEach(p => l.push({ data: d, pessoa: p, codigo: novos[d].as[p] || '', equipa: novos[d].eq && p in novos[d].eq ? novos[d].eq[p] : (dia(d).eq || {})[p] || '' })); }
+  const antes = mudaTurnos(l, dias); undo = { l: antes.map(({ data, pessoa, codigo, equipa }) => ({ data, pessoa, codigo, equipa: equipa || '' })), dias: old }; render(true);
 }
 function fazCopia() {
   const q = V.eq === 'todos' ? 'sala' : V.eq, o = {}, h = hoje();
-  ds().forEach(d => { if (d < h) return; const a = dia(d), n = E.copiar(get(E.add(d, -7)), d, S.staff, q), fora = Object.fromEntries(Object.entries(a.as || {}).filter(([i]) => !S.staff[i] || eqDe(S.staff[i]) !== q));
+  ds().forEach(d => { if (d < h) return; const a = dia(d), n = E.copiar(get(E.add(d, -7)), d, S.staff, q), fora = Object.fromEntries(Object.entries(a.as || {}).filter(([i]) => !S.staff[i] || eqD(a, i) !== q));
     o[d] = q === 'sala' ? { ...n, as: { ...fora, ...n.as } } : { ...structuredClone(a), as: { ...fora, ...n.as } }; if (a.nome && !o[d].nome) o[d].nome = a.nome; });
   if (!Object.keys(o).length) return toast('Esta semana já passou.'); trocaSemana(o); toast('Semana copiada. Veja os alertas e ajuste.');
 }
 function fazPropostaEq() {
   const h = hoje(), l = [...E.week(E.add(V.seg, -7)).map(d => ({ date: d, day: dia(d), livre: false })), ...ds().map(d => ({ date: d, day: dia(d), livre: d >= h && !Object.values(S.pres[d] || {}).some(x => x.e) }))];
   if (!l.some(x => x.livre)) return toast('Esta semana já passou.');
-  const r = E.proporEq(l, S.staff, V.eq, Date.now() % 1e6), o = {}; for (const d in r) { const y = structuredClone(dia(d)); y.as = { ...y.as, ...r[d] }; o[d] = y; }
+  const r = E.proporEq(l, S.staff, V.eq, Date.now() % 1e6), o = {}; for (const d in r) { const y = structuredClone(dia(d)); y.as = { ...y.as, ...r[d] }; y.eq = { ...(y.eq || {}) }; Object.keys(r[d]).forEach(i => y.eq[i] = ''); o[d] = y; }
   if (!Object.values(r).some(x => Object.keys(x).length)) return toast('Ninguém desta equipa tem turno habitual. Indique-o em Equipa e regras.');
   trocaSemana(o); toast(V.eq === 'cozinha' ? 'Grupos alternados preenchidos. Ajuste o que for preciso.' : 'Turnos habituais preenchidos, com uma folga por semana. Ajuste o que for preciso.');
 }
@@ -258,7 +262,7 @@ document.addEventListener('click', async e => {
   else if (x.dia) { V.dia = V.dia === x.dia ? '' : x.dia; render(true); }
   else if (b.id === 'copiar') temTurnos() ? pergunta('Substituir esta semana?', 'A escala da semana anterior substitui os turnos de hoje em diante. Pode anular logo a seguir.', 'Copiar', fazCopia) : fazCopia();
   else if ('eq' in x) { V.eq = x.eq; V.dia = ''; undo = null; if ($('gs')) $('app').innerHTML = ''; render(true); }
-  else if (b.id === 'proporEq') { const tem = ds().some(d => d >= hoje() && Object.entries(get(d)?.as || {}).some(([i, c]) => S.staff[i] && eqDe(S.staff[i]) === V.eq && c)); tem ? pergunta('Substituir os turnos desta equipa?', 'Quem tem turno habitual fica nesse turno, com uma folga por semana, de hoje em diante. Férias e ausências ficam como estão. Pode anular logo a seguir.', 'Preencher', fazPropostaEq) : fazPropostaEq(); }
+  else if (b.id === 'proporEq') { const tem = ds().some(d => d >= hoje() && Object.entries(get(d)?.as || {}).some(([i, c]) => S.staff[i] && eqD(get(d), i) === V.eq && c)); tem ? pergunta('Substituir os turnos desta equipa?', 'Quem tem turno habitual fica nesse turno, com uma folga por semana, de hoje em diante. Férias e ausências ficam como estão. Pode anular logo a seguir.', 'Preencher', fazPropostaEq) : fazPropostaEq(); }
   else if (b.id === 'propor') temTurnos() ? pergunta('Substituir os turnos dos efectivos?', 'O sistema refaz os turnos de hoje em diante, com uma folga por semana e fechos repartidos. Férias, ausências e dias com presenças ficam como estão.', 'Propor', fazProposta) : fazProposta();
   else if (b.id === 'undo' && undo) { const u = undo; undo = null; mudaTurnos(u.l, u.dias); toast('Anulado.'); }
   else if (x.pd) { V.pd = x.pd; render(true); }
@@ -277,7 +281,7 @@ document.addEventListener('click', async e => {
   else if (x.wa) setTimeout(() => guardaAviso(x.wa), 300);
   else if (x.ok) guardaAviso(x.ok);
   else if (x.cp) copia(msgs().find(y => y.id === x.cp).m.tx);
-  else if (b.id === 'grupo') { const D = ds().filter(d => d >= hoje() && cheio(d)); if (!D.length) return toast('Sem dias por comunicar.'); copia(D.map(d => { const y = get(d); return `*${E.dl(d)}*\n` + Object.keys(E.EQ).map(q => { const l = ['M', 'D', 'T', 'N'].map(k => { const n = Object.entries(y.as).filter(([i, c]) => c === k && S.staff[i] && eqDe(S.staff[i]) === q).map(([i]) => S.staff[i].nome); return n.length ? `${E.SH[k]} (${E.linha(y, k, { equipa: q }, cfg())}): ${n.join(', ')}` : ''; }).filter(Boolean); return l.length ? `_${E.EQ[q]}_\n` + l.join('\n') : ''; }).filter(Boolean).join('\n'); }).join('\n\n')); }
+  else if (b.id === 'grupo') { const D = ds().filter(d => d >= hoje() && cheio(d)); if (!D.length) return toast('Sem dias por comunicar.'); copia(D.map(d => { const y = get(d); return `*${E.dl(d)}*\n` + Object.keys(E.EQ).map(q => { const l = ['M', 'D', 'T', 'N'].map(k => { const n = Object.entries(y.as).filter(([i, c]) => c === k && S.staff[i] && eqD(y, i) === q).map(([i]) => S.staff[i].nome); return n.length ? `${E.SH[k]} (${E.linha(y, k, { equipa: q }, cfg())}): ${n.join(', ')}` : ''; }).filter(Boolean); return l.length ? `_${E.EQ[q]}_\n` + l.join('\n') : ''; }).filter(Boolean).join('\n'); }).join('\n\n')); }
   else if (b.id === 'avgrupo') copia(Object.keys(TA).map(t => { const l = S.notas.filter(a => vivo(a) && a.tipo === t); return l.length ? `*${TA[t]}*\n` + l.map(a => a.titulo + (a.texto ? ': ' + a.texto : '')).join('\n') : ''; }).filter(Boolean).join('\n\n'));
   else if (b.id === 'a_go') novoAviso();
   else if (x.av) { const a = S.notas.find(n => n.id === x.av); if (!a || a.id === 'prov') return; if (vivo(a)) { a.activo = false; grava({ avisos: [{ id: a.id, activo: false }] }); } else { a.activo = true; a.fim = fimDe({}); grava({ avisos: [{ id: a.id, activo: true, fim: a.fim }] }); } render(true); }
@@ -290,7 +294,8 @@ document.addEventListener('input', e => { const x = e.target.dataset; if (x.dr) 
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'a_titulo' || e.target.id === 'a_texto')) novoAviso(); });
 document.addEventListener('change', e => {
   const t = e.target, x = t.dataset, v = t.value;
-  if (x.c) { const [id, d] = x.c.split('|'); mudaTurnos([{ data: d, pessoa: id, codigo: v, ...(E.SH[v] ? {} : { estado: '' }) }]); }
+  if (x.c) { const [id, d] = x.c.split('|'); if (t.classList.contains('outra') && !v) return; mudaTurnos([{ data: d, pessoa: id, codigo: v, ...(E.SH[v] ? {} : { estado: '' }), ...(varias(id) && V.eq !== 'todos' ? { equipa: E.SH[v] && V.eq !== eqDe(S.staff[id]) ? V.eq : '' } : {}) }]); }
+  else if (x.out) { const [id, q] = x.out.split('|'), o = new Set(S.staff[id].outras || []); t.checked ? o.add(q) : o.delete(q); mudaPessoa(id, { outras: [...o].filter(k => k !== eqDe(S.staff[id])) }); }
   else if (x.k) { if (!v) return render(true); mudaDia(V.dia, y => { if (x.k === 'tipo') { y.tipo = v; y.nec = E.nec(v === 'pico'); } else if (x.k === 'abre' || x.k === 'fecha') y[x.k] = v; else y.h[x.k] = v; }); }
   else if (x.n) mudaDia(V.dia, y => y.nec[x.n[0]][x.n[1]] = Math.min(60, Math.max(0, Math.round(+v) || 0)));
   else if (x.pt) { const [d, id, k] = x.pt.split('|'); mudaTurnos([{ data: d, pessoa: id, [k]: v }]); }

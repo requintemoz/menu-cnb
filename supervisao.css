@@ -51,3 +51,6 @@
 .av{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.av b{font-size:17px}.av .pill{margin-right:6px}
 .pags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 @media(max-width:640px){.ls>div,.eq{grid-template-columns:minmax(0,1fr)}.eq{border-top:1px solid var(--line);padding-top:10px}.sem b{flex:1;min-width:0;font-size:16px}#g .n{width:92px}#g{min-width:900px}.s-quem span{display:none}}
+/* quem tem mais de um papel: dia passado noutra equipa */
+#g select.outra{opacity:.6;font-style:italic}
+.eq .outras{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center;margin:0}.eq .outras label{display:inline-flex;gap:5px;align-items:center;white-space:nowrap;margin:0;padding:0;min-height:0;line-height:1.6}.eq .outras input{margin:0;width:auto;min-height:0}

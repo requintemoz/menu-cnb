@@ -11,6 +11,9 @@ const Eng = (() => {
     bar: { Mi: '08:00', Mf: '17:00', Ti: '16:00', Tf: '00:00', mM: 1, mT: 1 }, limpeza: { Mi: '06:00', Mf: '14:00', Ti: '14:00', Tf: '22:00', mM: 1, mT: 1 },
     armazem: { Mi: '08:00', Mf: '13:00', Ti: '13:00', Tf: '17:00', mM: 2, mT: 2 } };
   const eqDe = p => (p && EQ[p.equipa]) ? p.equipa : 'sala';
+  // quem tem mais de um papel: a equipa em que trabalha nesse dia (vazio = a equipa principal)
+  const eqDia = (day, id, staff) => (day && day.eq && EQ[day.eq[id]]) ? day.eq[id] : eqDe(staff[id]);
+  const pDia = (day, id, p) => (p && day && day.eq && EQ[day.eq[id]]) ? { ...p, equipa: day.eq[id] } : p;
   const teq = (cfg, e) => ({ ...DEQ[e], ...((cfg && cfg.eq) || {})[e] });
   const CFG = { pausa: 1, pausaDe: 9, descanso: 12, maxSeg: 6, hSem: 48, picoIni: 12, picoFim: 19, picoG: 4, picoR: 4, manhaG: 2, manhaR: 2, tardeG: 3, tardeR: 2 };
 
@@ -55,7 +58,7 @@ const Eng = (() => {
   // pessoas presentes por meia hora
   function cobertura(day, staff, cfg) {
     const a = hm(day.abre); let b = hm(day.fecha); if (b <= a) b += 1440;
-    const out = [], ppl = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDe(staff[id]) === 'sala' && span(day, c)).map(([id, c]) => [grupo(staff[id]), span(day, c, staff[id], cfg)]);
+    const out = [], ppl = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDia(day, id, staff) === 'sala' && span(day, c)).map(([id, c]) => [grupo(staff[id]), span(day, c, staff[id], cfg)]);
     for (let t = a; t < b; t += 30) { const r = { t, G: 0, R: 0, min: minimo(day, t, cfg) }; ppl.forEach(([g, s]) => { if (s[0] <= t && s[1] > t) r[g]++; }); out.push(r); }
     return out;
   }
@@ -71,7 +74,7 @@ const Eng = (() => {
   }
   const conta = (day, staff) => {
     const o = { M: { e: 0, a: 0, d: 0 }, T: { e: 0, a: 0, d: 0 }, N: { e: 0, a: 0, d: 0 } };
-    Object.entries(day.as || {}).forEach(([id, c]) => { if (o[c] && staff[id] && eqDe(staff[id]) === 'sala') o[c][staff[id].tipo]++; });
+    Object.entries(day.as || {}).forEach(([id, c]) => { if (o[c] && staff[id] && eqDia(day, id, staff) === 'sala') o[c][staff[id].tipo]++; });
     return o;
   };
 
@@ -82,12 +85,12 @@ const Eng = (() => {
       const day = get(d); if (!day || !Object.values(day.as || {}).some(c => SH[c])) return;
       // outras equipas: mínimo de pessoas por turno, só quando a equipa já tem turnos marcados nesse dia
       Object.keys(DEQ).forEach(e => {
-        const l = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDe(staff[id]) === e && SH[c]); if (!l.length) return;
+        const l = Object.entries(day.as || {}).filter(([id, c]) => staff[id] && eqDia(day, id, staff) === e && SH[c]); if (!l.length) return;
         const q = teq(cfg, e), m = l.filter(x => x[1] === 'M' || x[1] === 'D').length, t = l.filter(x => x[1] !== 'M').length;
         if (m < q.mM) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${m} de manhã (mínimo ${q.mM}).` });
         if (t < q.mT) out.push({ nv: 1, d, tx: `${dl(d)}, ${EQ[e].toLowerCase()}: ${t} à tarde (mínimo ${q.mT}).` });
       });
-      if (!Object.entries(day.as || {}).some(([id, c]) => staff[id] && eqDe(staff[id]) === 'sala' && SH[c])) return;
+      if (!Object.entries(day.as || {}).some(([id, c]) => staff[id] && eqDia(day, id, staff) === 'sala' && SH[c])) return;
       for (const [g, n] of [['G', 'garçons'], ['R', 'runners']]) {
         const f = falhas(day, staff, cfg, g);
         if (f.length && g === 'R') { const x = Math.max(...f.map(s => s.m - s.n)); out.push({ nv: 1, d, tx: `${dl(d)}: ${x === 1 ? 'falta 1 runner' : 'faltam até ' + x + ' runners'} entre as ${hh(f[0].a)} e as ${hh(f[f.length - 1].b)}. Contratar ao dia ou chamar eventuais.` }); }
@@ -192,7 +195,7 @@ const Eng = (() => {
     wks.forEach(w => {
       const ds = livres.filter(x => monday(x.date) === w);
       ids.forEach(id => {
-        const t = staff[id].turno, fixo = x => ['FE', 'A'].includes((x.day.as || {})[id]);
+        const t = staff[id].turno, fixo = x => { const c = (x.day.as || {})[id]; return ['FE', 'A'].includes(c) || (SH[c] && eqDia(x.day, id, staff) !== eq); };
         const jaTem = days.some(x => monday(x.date) === w && !x.livre && ['F', 'FE'].includes((x.day.as || {})[id]));
         let f = null;
         if (!jaTem && ds.length >= 3) {
@@ -209,7 +212,7 @@ const Eng = (() => {
   function copiar(ant, date, staff, eq) {
     const n = novoDia(date); if (!ant) return n;
     if (ant.tipo === n.tipo) { n.nec = structuredClone(ant.nec); n.h = structuredClone(ant.h); n.abre = ant.abre; n.fecha = ant.fecha; }
-    Object.entries(ant.as || {}).forEach(([id, c]) => { if (!staff[id] || staff[id].activo === false || staff[id].tipo === 'd' || c === 'A' || (eq && eqDe(staff[id]) !== eq)) return; n.as[id] = c === 'T' && n.tipo === 'normal' && eqDe(staff[id]) === 'sala' ? 'N' : c; });
+    Object.entries(ant.as || {}).forEach(([id, c]) => { if (!staff[id] || staff[id].activo === false || staff[id].tipo === 'd' || c === 'A' || (eq && eqDia(ant, id, staff) !== eq)) return; n.as[id] = c === 'T' && n.tipo === 'normal' && eqDia(ant, id, staff) === 'sala' ? 'N' : c; (n.eq ||= {})[id] = (ant.eq || {})[id] || ''; });
     return n;
   }
 
@@ -223,14 +226,14 @@ const Eng = (() => {
   // resumo por pessoa para a folha de salários. Só contam horas de presenças registadas.
   function mes(ds, get, pres, staff, cfg) {
     return Object.entries(staff).map(([id, p]) => {
-      const r = { id, nome: p.nome, tipo: p.tipo, equipa: EQ[eqDe(p)], funcao: p.funcao || '', dias: 0, atrasos: 0, faltas: 0, just: 0, folgas: 0, ferias: 0, aus: 0, h: 0, noite: 0, dom: 0, fer: 0, porConf: 0 };
+      const r = { id, nome: p.nome, tipo: p.tipo, equipa: [eqDe(p), ...(p.outras || [])].map(k => EQ[k]).filter(Boolean).join(', '), funcao: p.funcao || '', dias: 0, atrasos: 0, faltas: 0, just: 0, folgas: 0, ferias: 0, aus: 0, h: 0, noite: 0, dom: 0, fer: 0, porConf: 0 };
       ds.forEach(d => {
         const day = get(d) || novoDia(d), c = (day.as || {})[id] || '', x = (pres[d] || {})[id] || {};
         if (c === 'F') r.folgas++; else if (c === 'FE') r.ferias++; else if (c === 'A' && !x.e) r.aus++;
         if (x.e === 'F') r.faltas++; else if (x.e === 'J') r.just++;
         else if (x.e === 'P' || x.e === 'AT') {
           r.dias++; if (x.e === 'AT') r.atrasos++; if (pd(d).getDay() === 0) r.dom++; if (nFer(d)) r.fer++;
-          const re = reais(day, c, x.i, x.o, cfg, p), s = span(day, c, p, cfg); r.h += re === null ? horas(day, c, cfg, p) : re;
+          const pp = pDia(day, id, p), re = reais(day, c, x.i, x.o, cfg, pp), s = span(day, c, pp, cfg); r.h += re === null ? horas(day, c, cfg, pp) : re;
           if (re !== null) { let a = hm(x.i), b = hm(x.o); if (b <= a) b += 1440; r.noite += noite(a, b); } else if (s) r.noite += noite(s[0], s[1]);
         } else if (SH[c]) r.porConf++;
       });
@@ -240,13 +243,13 @@ const Eng = (() => {
 
   const linha = (day, c, p, cfg) => !day || !c ? '' : SH[c] && (eqDe(p) !== 'sala' || (p && (p.hi || p.hf))) ? (s => p && p.hi && !p.hf ? `${hh(s[0])} até ao fecho (previsto ${ht(day.fecha)})` : `${hh(s[0])} às ${hh(s[1])}`)(span(day, c, p, cfg)) : c === 'M' ? `${ht(day.abre)} às ${ht(day.h.Mf)}` : c === 'T' ? `${ht(day.h.Ti)} às ${ht(day.h.Tf)}` : c === 'N' ? `${ht(day.h.Ni)} até ao fecho (previsto ${ht(day.fecha)})` : { F: 'folga', FE: 'férias', A: 'ausência' }[c];
   function mensagem(p, id, ds, get, hoje, aviso, cfg) {
-    const dd = {}; ds.filter(d => d >= hoje).forEach(d => dd[d] = linha(get(d), (get(d)?.as || {})[id], p, cfg));
+    const dd = {}; ds.filter(d => d >= hoje).forEach(d => { const y = get(d), c = (y?.as || {})[id]; dd[d] = linha(y, c, pDia(y, id, p), cfg) + ((p.outras || []).length && SH[c] ? ` (${EQ[(y.eq && EQ[y.eq[id]]) ? y.eq[id] : eqDe(p)].toLowerCase()})` : ''); });
     const tem = Object.keys(dd).filter(d => dd[d]), ja = aviso && aviso.d;
     if (!ja) { if (!tem.length) return null; const a = tem[0], b = tem[tem.length - 1]; return { novo: true, dd, tx: `Olá, ${p.nome}. A sua escala no Requinte, de ${pd(a).getDate()}${pd(a).getMonth() === pd(b).getMonth() ? '' : ' de ' + MN[pd(a).getMonth()]} a ${pd(b).getDate()} de ${MN[pd(b).getMonth()]}:\n\n` + tem.map(d => `${dl(d)}: ${dd[d]}`).join('\n') + '\n\nSe houver algum impedimento, fale com a supervisora o mais cedo possível.' }; }
     const mud = Object.keys(dd).filter(d => dd[d] !== (ja[d] || ''));
     if (!mud.length) return { igual: true, dd };
     return { dd, tx: `Olá, ${p.nome}. A sua escala no Requinte foi alterada:\n\n` + mud.map(d => `${dl(d)}: ${dd[d] || 'sem turno'}${ja[d] ? ` (antes: ${ja[d]})` : ''}`).join('\n') + '\n\nPor favor confirme que recebeu.' };
   }
-  return { EQ, DEQ, eqDe, teq, proporEq, DN, MN, SH, COD, CFG, pd, fd, add, monday, week, dl, hm, ht, hh, novoDia, nec, span, horas, minimo, cobertura, falhas, conta, alertas, justica, propor, copiar, linha, mensagem, mes, reais, nFer };
+  return { EQ, DEQ, eqDe, eqDia, pDia, teq, proporEq, DN, MN, SH, COD, CFG, pd, fd, add, monday, week, dl, hm, ht, hh, novoDia, nec, span, horas, minimo, cobertura, falhas, conta, alertas, justica, propor, copiar, linha, mensagem, mes, reais, nFer };
 })();
 if (typeof module !== 'undefined') module.exports = Eng;
